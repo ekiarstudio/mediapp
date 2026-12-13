@@ -109,6 +109,6 @@ Done when: signed installers with updates exist for Windows, macOS and Linux.
 
 1. Done 2026-12-13: the owners ratified `CONSTITUTION.md` and approved S000.
 2. Done 2026-12-13: S001 approved, its plan approved (D-030) and its 20
-   tasks written. T1 to T18 done 2026-12-13; T19 waits for the GitHub
-   repository. S001 is In progress.
+   tasks written. T1 to T20 done 2026-12-13; the owners decide
+   whether S001 becomes Implemented. S001 is In progress.
 3. S002 to S005 follow in order, then phase 1.

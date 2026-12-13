@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress (approved 2026-12-13 by the owners; T1 to T18 done 2026-12-13) |
+| **Status** | In progress (approved 2026-12-13 by the owners; T1 to T20 done 2026-12-13; Implemented awaits the owners) |
 | **Owner** | Ekiar Studio |
 | **Created** | 2026-12-13 |
 | **Depends on** | S000, `CONSTITUTION.md`, D-002, D-017 to D-020 |
