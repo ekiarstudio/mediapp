@@ -1,7 +1,8 @@
-// Writes the placeholder app icon, src-tauri/icons/icon.ico: a dark square
-// with a white letter M, at 16, 32 and 48 pixels. Tauri cannot build on
-// Windows without an icon; the real one waits for the product name (D-006)
-// and brand decisions. Run: node scripts/make-icon.mjs
+// Writes the placeholder app icons: a dark square with a white letter M.
+// src-tauri/icons/icon.ico holds 16, 32 and 48 pixels, for Windows;
+// src-tauri/icons/icon.png is 48 pixels, which Tauri reads on macOS and
+// Linux. Tauri cannot build without them; the real icon waits for the
+// product name (D-006) and brand decisions. Run: node scripts/make-icon.mjs
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -75,12 +76,22 @@ export function makeIcon() {
   return Buffer.concat([header, ...entries, ...images]);
 }
 
+// The PNG icon, at the largest size of the ICO file.
+export function makeIconPng() {
+  return png(SIZES.at(-1));
+}
+
 export const ICON_PATH = join(import.meta.dirname, '..', 'src-tauri', 'icons', 'icon.ico');
+export const ICON_PNG_PATH = join(import.meta.dirname, '..', 'src-tauri', 'icons', 'icon.png');
 
 // Writes the file only when run as a command, so a test can import makeIcon.
 if (isMain(import.meta)) {
   mkdirSync(dirname(ICON_PATH), { recursive: true });
-  const icon = makeIcon();
-  writeFileSync(ICON_PATH, icon);
-  console.log(`Wrote ${ICON_PATH} (${icon.length} bytes).`);
+  for (const [path, icon] of [
+    [ICON_PATH, makeIcon()],
+    [ICON_PNG_PATH, makeIconPng()],
+  ]) {
+    writeFileSync(path, icon);
+    console.log(`Wrote ${path} (${icon.length} bytes).`);
+  }
 }
