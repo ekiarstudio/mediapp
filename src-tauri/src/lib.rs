@@ -72,6 +72,16 @@ mod tests {
         panic!("no version in [workspace.package]");
     }
 
+    // The address Tauri serves the app's own page from: the request must come
+    // from it, or the call is treated as coming from an outside page and
+    // refused. Windows (and Android) use a different one from macOS and
+    // Linux, as Tauri's own tests state (`tauri_protocol_is_local`).
+    const APP_ORIGIN: &str = if cfg!(any(windows, target_os = "android")) {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    };
+
     #[test]
     fn s001_r1_version_command_returns_workspace_version() {
         let app = with_commands(mock_builder())
@@ -86,7 +96,7 @@ mod tests {
                 cmd: "app_version".into(),
                 callback: tauri::ipc::CallbackFn(0),
                 error: tauri::ipc::CallbackFn(1),
-                url: "http://tauri.localhost".parse().expect("url"),
+                url: APP_ORIGIN.parse().expect("url"),
                 body: tauri::ipc::InvokeBody::default(),
                 headers: Default::default(),
                 invoke_key: INVOKE_KEY.to_owned(),
