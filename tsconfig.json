@@ -1,0 +1,21 @@
+{
+  // Type checking for the interface and its tests, run by svelte-check in
+  // `npm run check`. The .mjs scripts, tests/config/*.ts and the two Vite
+  // config files are not type-checked (no Node types are installed); their
+  // tests cover them.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/interface/**/*.ts"]
+}

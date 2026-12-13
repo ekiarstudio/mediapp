@@ -1,0 +1,13 @@
+{
+  "git": { "minimum": "2.40.0" },
+  "node": {
+    "range": ">=24.15.0 <25 || >=26.0.0",
+    "needs": "24.15 or later on the 24 line, or 26 and later (25 is not supported)"
+  },
+  "npm": { "minimum": null },
+  "rustup": { "minimum": null },
+  "rustHost": "x86_64-pc-windows-msvc",
+  "buildTools": { "minimumMajor": 17, "needs": "Visual Studio Build Tools 2022 or later" },
+  "webview2": { "minimum": null },
+  "cargoDeny": { "minimum": "0.22.3" }
+}

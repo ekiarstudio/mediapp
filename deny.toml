@@ -1,0 +1,51 @@
+# Rust licence gate (S001-R17), run by `npm run licenses` with cargo-deny
+# 0.22.3. The rules are in specs/001-app-skeleton/plan.md, "Licence lists".
+# The allow list is the shipped list in licenses/allowed.json, and the
+# exceptions are its Rust exceptions; a test fails if the two files differ.
+
+[graph]
+# Every crate that any of the three systems builds, checked on any system.
+targets = [
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+]
+
+[licenses]
+# Test-only crates are checked against the shipped list too.
+include-dev = true
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "BSL-1.0",
+  "CC0-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+]
+# Licence text is never guessed: a crate whose licence cargo-deny can only
+# read from a file must be clarified by hand.
+confidence-threshold = 0.93
+# The list is shared with npm, so some entries may have no crate yet.
+unused-allowed-license = "allow"
+# An exception that no crate needs fails, so the list holds only what is used.
+unused-license-exception = "deny"
+# Per package only (D-028), with the reason in docs/DECISIONS.md (D-035).
+exceptions = [
+  { crate = "cssparser", allow = ["MPL-2.0"] },
+  { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+  { crate = "dtoa-short", allow = ["MPL-2.0"] },
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+  { crate = "selectors", allow = ["MPL-2.0"] },
+]
+
+[licenses.private]
+# The project's own crates are not published (publish = false).
+ignore = true
