@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress (approved 2026-12-13 by the owners; T1 to T20 done 2026-12-13; Implemented awaits the owners) |
+| **Status** | Implemented (accepted by the owners 2026-12-13, after T1 to T20 and the CI evidence) |
 | **Owner** | Ekiar Studio |
 | **Created** | 2026-12-13 |
 | **Depends on** | S000, `CONSTITUTION.md`, D-002, D-017 to D-020 |
@@ -204,3 +204,6 @@ None. The seven raised in the first draft were answered by the owners on
   gains a second list for build and test tools; edge case for Superseded
   specs added.
 - 2026-12-13: plan approved (D-030); tasks written.
+- 2026-12-13: Implemented. The owners accepted the validation in `tasks.md`:
+  every requirement has a passing test, and the R8 to R10 evidence comes from
+  pull requests #1 to #3.

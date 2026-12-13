@@ -16,7 +16,7 @@ the queue from a test.
 | ID | Spec | Status |
 |---|---|---|
 | S000 | Product | Approved |
-| S001 | App skeleton and project checks (build, automatic checks, spec-and-test check, licence inventory, reference machine) | In progress |
+| S001 | App skeleton and project checks (build, automatic checks, spec-and-test check, licence inventory, reference machine) | Implemented |
 | S002 | Design system and app shell (tokens, light and dark, sidebar, Spanish and English) | Not started |
 | S003 | Workflow engine and job queue (graph format, progress, cancel, limits) | Not started |
 | S004 | Output naming and safe writing | Not started |
@@ -109,6 +109,6 @@ Done when: signed installers with updates exist for Windows, macOS and Linux.
 
 1. Done 2026-12-13: the owners ratified `CONSTITUTION.md` and approved S000.
 2. Done 2026-12-13: S001 approved, its plan approved (D-030) and its 20
-   tasks written. T1 to T20 done 2026-12-13; the owners decide
-   whether S001 becomes Implemented. S001 is In progress.
+   tasks written. T1 to T20 done 2026-12-13; the owners accepted it,
+   and S001 is Implemented.
 3. S002 to S005 follow in order, then phase 1.

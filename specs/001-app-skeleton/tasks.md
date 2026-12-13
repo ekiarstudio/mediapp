@@ -333,7 +333,7 @@ Filled in after the last task. One row per requirement in the spec.
 requirement (R1 to R19) and N3 has a passing test on the studio machine
 (Windows 11, Node 26.15.0) and in CI on three systems, the self-check passes
 with S001 treated as Implemented, and the R8 to R10 evidence is recorded.
-Whether S001 becomes Implemented is the owners' decision. The owners decide when
+The owners accepted it on 2026-12-13, and S001 is Implemented. The owners decide when
 S001 becomes Implemented.
 
 ## Before calling the feature done
@@ -349,4 +349,4 @@ S001 becomes Implemented.
 - [x] New dependencies recorded with their licence (inventory and gate pass)
 - [x] An owner has switched on the ruleset that blocks merging while checks fail
   (2026-12-13, ruleset "main", created through the API at the owners' request)
-- [ ] Spec status set to Implemented and its changelog updated
+- [x] Spec status set to Implemented and its changelog updated (2026-12-13)
