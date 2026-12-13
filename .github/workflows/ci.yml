@@ -1,0 +1,162 @@
+# Continuous integration for spec S001 (R7 to R10, R14, N1, N3, N4). The jobs
+# are described in specs/001-app-skeleton/plan.md, "CI". The workflow reads
+# the repository only: it uses no secret and keeps no credential.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Install the Linux packages Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install the pinned Rust compiler
+        run: rustup toolchain install
+      - name: Setup
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: setup.cmd
+      - name: Setup
+        if: runner.os != 'Windows'
+        run: |
+          node scripts/doctor.mjs
+          npm ci
+          cargo fetch --locked
+          npm run interface:build
+      - name: Spec check
+        run: npm run specs
+      - name: Formatting and code quality
+        run: npm run check
+      - name: Tests
+        run: npm test
+
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Install the Linux packages Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install the pinned Rust compiler
+        run: rustup toolchain install
+      - name: Setup
+        run: |
+          node scripts/doctor.mjs
+          npm ci
+          cargo fetch --locked
+          npm run interface:build
+      - name: Check that the test namespace has no network
+        run: |
+          if sudo unshare --net -- curl --silent --max-time 10 https://registry.npmjs.org/ > /dev/null; then
+            echo "::error::A network namespace with no interfaces still reached the internet."
+            exit 1
+          fi
+      - name: Tests with no network
+        run: sudo --preserve-env unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- env "PATH=$PATH" "HOME=$HOME" npm run test:offline
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Install the pinned Rust compiler
+        run: rustup toolchain install
+      - name: Install the npm packages
+        run: npm ci
+      - name: Install cargo-deny
+        run: cargo install cargo-deny@0.22.3 --locked
+      - name: Licence check
+        run: npm run licenses
+      - name: The committed inventory is current
+        run: git diff --exit-code -- third_party/inventory.json
+
+  workflow-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Commit check
+        run: node scripts/check-commits.mjs
+
+  startup-time:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Install the pinned Rust compiler
+        run: rustup toolchain install
+      - name: Setup
+        shell: cmd
+        run: setup.cmd
+      - name: Release build
+        run: npm run build
+      - name: Start-up time
+        run: node tests/app/startup-time.ts
+
+  ci-ok:
+    if: always()
+    needs: [build-test, offline, licenses, workflow-lint, commits, startup-time]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: node scripts/ci-ok.mjs

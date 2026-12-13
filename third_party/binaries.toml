@@ -1,0 +1,17 @@
+# Bundled binaries (S001-R16): every program the app ships that is not built
+# from this repository's code. Written by hand; scripts/inventory.mjs copies
+# name, version, licence and source into third_party/inventory.json.
+# Empty for now: spec 005 adds FFmpeg.
+#
+# One [[binary]] table per binary. Example (not a real entry):
+#
+# [[binary]]
+# name = "ffmpeg"
+# version = "8.0.1"
+# licence = "LGPL-2.1-or-later"
+# upstream = "https://ffmpeg.org"
+# source = "https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz"
+# build_flags = "--disable-gpl --disable-nonfree"
+# files = [
+#   { path = "ffmpeg.exe", sha256 = "<hash>" },
+# ]

@@ -1,0 +1,13 @@
+[workspace]
+members = ["src-tauri"]
+resolver = "3"
+
+# The app's version is written here and nowhere else (S001-R3). Every crate
+# inherits it, and Tauri takes it from the crate because tauri.conf.json has
+# no version.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+publish = false

@@ -1,0 +1,40 @@
+{
+  "name": "mediapp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0 <25 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/doctor.mjs && tauri dev",
+    "check": "npm run interface:build && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && svelte-check --fail-on-warnings && prettier --check .",
+    "test": "node scripts/build-for-tests.mjs && cargo test --workspace --locked && vitest run && node scripts/check-specs.mjs",
+    "test:offline": "node scripts/test-offline.mjs",
+    "build": "npm run interface:build && node scripts/check-licenses.mjs --bundle && node scripts/remove-source-maps.mjs && tauri build --no-bundle --ci",
+    "specs": "node scripts/check-specs.mjs",
+    "licenses": "node scripts/doctor.mjs --licenses && node scripts/inventory.mjs && node scripts/check-licenses.mjs && cargo deny --locked check licenses",
+    "doctor": "node scripts/doctor.mjs",
+    "interface:dev": "vite",
+    "interface:build": "vite build"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tauri-apps/cli": "2.13.1",
+    "@testing-library/svelte": "5.4.2",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.2",
+    "prettier-plugin-svelte": "4.2.0",
+    "smol-toml": "1.9.1",
+    "svelte-check": "4.8.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "svelte": "5.61.0"
+  }
+}
