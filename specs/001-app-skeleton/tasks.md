@@ -285,6 +285,10 @@ create accounts and repositories.
   - Fills in the validation table below and the checklist.
   - Done when: the test passes and the table has no empty row. The owners
     then decide whether S001 becomes Implemented.
+  - Status 2026-12-13: started before T19 was ticked, at the owners' request
+    in chat. The test passes and the table is filled in from a full run on
+    the studio machine (Windows 11, Node 26.15.0: Rust 1 test, Vitest 114
+    tests, all passing). The three evidence rows stay empty until T19.
 
 ## Validation
 
@@ -292,26 +296,30 @@ Filled in after the last task. One row per requirement in the spec.
 
 | Requirement | Test | Result |
 |---|---|---|
-| S001-R1 | `s001_r1_version_command_returns_workspace_version`, `s001_r1_page_shows_codename_and_version`, `s001_r1_page_without_version_does_not_report_ready`, `s001_r1_failed_ready_signal_is_logged`, `s001_r1_real_window_shows_codename_and_version` | |
-| S001-R2 | `s001_r2_closing_window_leaves_no_process` | |
-| S001-R3 | `s001_r3_single_version_source`, `s001_r3_build_carries_workspace_version` | |
-| S001-R4 | `s001_r4_dev_command_opens_the_window`, `s001_r4_dev_command_is_wired` | |
-| S001-R5 | `s001_r5_one_documented_script_per_job`, `s001_r5_release_build_ships_no_source_maps`, `s001_r5_release_build_has_no_installer` | |
-| S001-R6 | `s001_r6_*` (8 tests) | |
-| S001-R7 | `s001_r7_offline_run_is_the_full_test_run`, `offline` CI job | |
-| S001-R8 | `s001_r8_ci_runs_checks_and_tests_on_three_systems` | |
-| S001-R9 | `s001_r9_ci_uses_no_secrets` | |
-| S001-R10 | `s001_r10_ci_ok_gates_every_job` | |
-| S001-R11 | `s001_r11_*`, `s001_r11_this_spec_is_covered` | |
-| S001-R12 | `s001_r12_*` | |
-| S001-R13 | `s001_r13_*` | |
-| S001-R14 | `s001_r14_spec_check_runs_in_ci_and_locally` | |
-| S001-R15 | `s001_r15_licence_text_and_metadata` | |
-| S001-R16 | `s001_r16_*` (4 tests) | |
-| S001-R17 | `s001_r17_*` (11 tests), `cargo deny check licenses` | |
-| S001-R18 | `s001_r18_*` (7 tests) | |
-| S001-R19 | `s001_r19_contributing_note_states_policy` | |
-| S001-N3 | `startup-time` job (report only), `s001_n3_startup_summary_reports_first_and_median` | |
+| S001-R1 | `s001_r1_version_command_returns_workspace_version`, `s001_r1_page_shows_codename_and_version`, `s001_r1_page_without_version_does_not_report_ready`, `s001_r1_failed_ready_signal_is_logged`, `s001_r1_real_window_shows_codename_and_version` | Pass 2026-12-13 on the studio machine (Windows 11): all five. The real-window test runs on Windows only; the other four also run on macOS and Linux in CI, not yet passed there |
+| S001-R2 | `s001_r2_closing_window_leaves_no_process` | Pass 2026-12-13, studio machine (Windows only; skips itself elsewhere) |
+| S001-R3 | `s001_r3_single_version_source`, `s001_r3_build_carries_workspace_version` | Pass 2026-12-13, studio machine: both tests; the build test on Windows |
+| S001-R4 | `s001_r4_dev_command_opens_the_window`, `s001_r4_dev_command_is_wired` | Pass 2026-12-13 on the studio machine (Windows 11): both; the dev-command test left no process behind |
+| S001-R5 | `s001_r5_one_documented_script_per_job`, `s001_r5_release_build_ships_no_source_maps`, `s001_r5_release_build_has_no_installer` | Pass 2026-12-13, studio machine: three tests; the installer test on Windows |
+| S001-R6 | `s001_r6_*` (9 tests) | Pass 2026-12-13, studio machine |
+| S001-R7 | `s001_r7_offline_run_is_the_full_test_run`, `offline` CI job | Pass 2026-12-13 on the studio machine (Windows 11): the three configuration tests. No run without a network has happened yet: the `offline` CI job waits for T19 |
+| S001-R8 | `s001_r8_ci_runs_checks_and_tests_on_three_systems` | Pass 2026-12-13, studio machine; CI evidence waits for T19 |
+| S001-R9 | `s001_r9_ci_uses_no_secrets` | Pass 2026-12-13, studio machine; CI evidence waits for T19 |
+| S001-R10 | `s001_r10_ci_ok_gates_every_job` | Pass 2026-12-13, studio machine; CI evidence waits for T19 |
+| S001-R11 | `s001_r11_*`, `s001_r11_this_spec_is_covered` | Pass 2026-12-13, studio machine; the self-check finds no problem with S001 treated as Implemented |
+| S001-R12 | `s001_r12_*` | Pass 2026-12-13, studio machine |
+| S001-R13 | `s001_r13_*` | Pass 2026-12-13, studio machine |
+| S001-R14 | `s001_r14_spec_check_runs_in_ci_and_locally` | Pass 2026-12-13, studio machine (two tests) |
+| S001-R15 | `s001_r15_licence_text_and_metadata` | Pass 2026-12-13, studio machine |
+| S001-R16 | `s001_r16_*` (4 tests) | Pass 2026-12-13, studio machine |
+| S001-R17 | `s001_r17_*` (15 tests), `cargo deny check licenses` | Pass 2026-12-13, studio machine; `cargo deny check licenses` passes |
+| S001-R18 | `s001_r18_*` (10 tests) | Pass 2026-12-13, studio machine |
+| S001-R19 | `s001_r19_contributing_note_states_policy` | Pass 2026-12-13, studio machine |
+| S001-N3 | `startup-time` job (report only), `s001_n3_startup_summary_reports_first_and_median` | Pass 2026-12-13 on the studio machine (Windows 11): `s001_n3_startup_summary_reports_first_and_median`; the start-up script measured a first start of 0.51 s and a median of the next four of 0.39 s. The CI job's figures wait for T19 |
+| S001-N1 | `s001_r8_ci_runs_checks_and_tests_on_three_systems`; CI on three systems | Windows 11: passes on the studio machine. macOS and Linux: wait for the CI run (T19) |
+| S001-N2 | Definition; nothing to test | Not applicable |
+| S001-N4 | `s001_r9_ci_uses_no_secrets` (GitHub-hosted runners only, no secrets) | Pass 2026-12-13 on the studio machine (Windows 11); CI evidence waits for T19 |
+| S001-N5 | Repository settings | `github.com/ekiarstudio/mediapp`, created public on 2026-12-13; an owner confirms |
 
 **Recorded evidence (R8 to R10)**
 
@@ -321,17 +329,24 @@ Filled in after the last task. One row per requirement in the spec.
 | S001-R9 | pull request from a fork, not merged | | |
 | S001-R10 | deliberately failing pull request, shown blocked | | |
 
-**Spec met?** To be filled in.
+**Spec met?** Not yet (2026-12-13). Every functional requirement (R1 to R19)
+and N3 has a passing test on the studio machine (Windows 11, Node 26.15.0),
+and the self-check passes with S001 treated as Implemented. Still missing:
+T20's own changes pushed and passing on the three systems before the R8
+evidence is recorded, the R8 to R10 evidence (T19), and the ruleset on
+`main`. The owners decide when
+S001 becomes Implemented.
 
 ## Before calling the feature done
 
-- [ ] Every requirement has a passing test that names its ID
+- [x] Every functional requirement has a passing test that names its ID
+  (2026-12-13, on the studio machine; CI on three systems pending)
 - [ ] Works on every platform the spec lists (Windows 11 runtime; CI on
   Windows, macOS and Linux)
-- [ ] Light and dark themes, Spanish and English, keyboard access: not
+- [x] Light and dark themes, Spanish and English, keyboard access: not
   applicable, exception D-023
 - [ ] Performance targets measured: N3 reported by CI; reference-machine
   measurement due before the first public release
-- [ ] New dependencies recorded with their licence (inventory and gate pass)
+- [x] New dependencies recorded with their licence (inventory and gate pass)
 - [ ] An owner has switched on the ruleset that blocks merging while checks fail
 - [ ] Spec status set to Implemented and its changelog updated

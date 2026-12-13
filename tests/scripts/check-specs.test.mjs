@@ -397,3 +397,21 @@ describe('spec check: tests against requirements', () => {
     expect(real.tests.every((t) => !t.file.startsWith('scripts/fixtures/'))).toBe(true);
   });
 });
+
+// T20: the check run on this repository, with S001 treated as Implemented,
+// finds nothing: every functional requirement of S001 has a counted test.
+test('s001_r11_this_spec_is_covered', () => {
+  const result = scan(root, { implemented: ['S001'] });
+  expect(result.problems).toEqual([]);
+  // IDs are never reused, so S001's functional requirements, removed ones
+  // included, stay R1 to R19 unless the owners add one. Pinning the list
+  // catches a reader that silently drops a requirement.
+  const { requirements } = readSpecs(root);
+  const all = [...requirements.values()].filter((requirement) => requirement.id.startsWith('S001-R'));
+  expect(all.map((requirement) => requirement.id)).toEqual(
+    Array.from({ length: 19 }, (_, index) => `S001-R${index + 1}`),
+  );
+  const required = all.filter((requirement) => !requirement.removed);
+  const counted = new Set(result.tests.filter((found) => found.counted).map((found) => found.id));
+  for (const requirement of required) expect(counted.has(requirement.id), requirement.id).toBe(true);
+});
