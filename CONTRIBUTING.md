@@ -19,3 +19,5 @@ change later; this file will say so when it does.
 
 The rules for working in this repository are in `AGENTS.md` and
 `CONSTITUTION.md`.
+
+<!-- S001-R9 evidence: a pull request from a fork; closed without merging. -->
