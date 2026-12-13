@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediapp plan and mockups</title>
+<meta name="claude:search" content="Product plan for Mediapp, a desktop app by Ekiar Studio that converts and edits images, video and animations by drag and drop, and adds local and cloud AI workflows. The page holds five interface mockups with a dark and light switch, a framework comparison, architecture, data model, roadmap, name proposals and open questions. Warm dark and cream palette with an orange accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: one reading column (70ch) with wide mockup frames (max 1180px) that scroll sideways on small screens */
+  --bg:#f3ebe1; --bg2:#eadfd2; --panel:#fffaf4; --ink:#2b1d19; --muted:#6b5446; --line:#e2cfbd;
+  --accent:#ff6718; --accent-ink:#a33e0a; --bronze:#b77a3f; --ok:#2f7d4f; --on-accent:#1f0e06;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){color-scheme:dark;
+    --bg:#120e0c; --bg2:#1b1512; --panel:#211a16; --ink:#fbf2e8; --muted:#cdb9a9; --line:#4a3628;
+    --accent-ink:#ff9a5a; --ok:#6fcf97;}
+}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#120e0c; --bg2:#1b1512; --panel:#211a16; --ink:#fbf2e8; --muted:#cdb9a9; --line:#4a3628;
+  --accent-ink:#ff9a5a; --ok:#6fcf97;}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
+a{color:var(--accent-ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,.mono{font-family:var(--mono);font-size:.88em}
+code{background:var(--bg2);padding:.1em .35em;border-radius:4px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.15;margin:0}
+h1{font-size:clamp(2rem,5vw,3.1rem);font-weight:700;letter-spacing:-.02em}
+h2{font-size:1.7rem;font-weight:600;letter-spacing:-.01em}
+h3{font-size:1.08rem;font-weight:600}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.col{max-width:70ch}
+.stack{display:flex;flex-direction:column;gap:14px}
+section{padding:44px 0;border-top:1px solid var(--line)}
+section>.wrap{display:flex;flex-direction:column;gap:22px}
+.greca{height:10px;background:var(--accent);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 9H16M2 9V1H14V7H6V4H10' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 9H16M2 9V1H14V7H6V4H10' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x}
+header .wrap{padding-top:48px;padding-bottom:40px;display:flex;flex-direction:column;gap:18px}
+.eyebrow{font:600 .74rem/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-ink)}
+.lede{font-size:1.14rem;color:var(--muted)}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px}
+nav.toc a{font-size:.86rem;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--panel);padding:5px 11px;border-radius:999px}
+nav.toc a:hover{border-color:var(--accent)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.card p,.card li{font-size:.94rem;color:var(--muted)}
+.card .n{font:600 .74rem/1 var(--display);letter-spacing:.14em;color:var(--accent-ink)}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:640px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font:600 .76rem/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg2)}
+td.rec,th.rec{background:color-mix(in srgb,var(--accent) 9%,var(--panel))}
+.pill{display:inline-block;font:600 .7rem/1 var(--display);letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:var(--accent);color:var(--on-accent)}
+.pill.q{background:transparent;border:1px solid var(--line);color:var(--muted)}
+ul.clean{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:6px}
+.note{font-size:.88rem;color:var(--muted)}
+.arch{display:flex;flex-direction:column;gap:8px}
+.arch .row{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:stretch}
+.arch .lab{font:600 .74rem/1.2 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center}
+.arch .boxes{display:flex;flex-wrap:wrap;gap:8px}
+.arch .bx{flex:1 1 150px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 11px;font-size:.84rem}
+.arch .bx b{display:block;font-family:var(--display);font-size:.9rem}
+.arch .bx span{color:var(--muted)}
+.arch .link{margin-left:120px;font-size:.78rem;color:var(--muted);font-family:var(--mono)}
+pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;font:.82rem/1.55 var(--mono)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.phase{display:grid;grid-template-columns:54px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.phase:last-child{border-bottom:0}
+.phase .k{font:700 1.5rem/1 var(--display);color:var(--accent-ink)}
+.phase p{font-size:.94rem;color:var(--muted)}
+.phase .done{font-size:.86rem;color:var(--ink)}
+.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.names .card h3{font-size:1.5rem;letter-spacing:-.01em}
+.qlist{counter-reset:q;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.qlist li{counter-increment:q;display:grid;grid-template-columns:34px 1fr;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:.94rem}
+.qlist li::before{content:counter(q);font:700 1rem/1.5 var(--display);color:var(--accent-ink)}
+.qlist small{display:block;color:var(--muted);font-size:.86rem}
+footer{padding:28px 0 56px;color:var(--muted);font-size:.86rem;border-top:1px solid var(--line)}
+
+/* ---------- mockups ---------- */
+.mbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:3px}
+.seg button{font:600 .82rem/1 var(--display);border:0;background:transparent;color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+figure{margin:0;display:flex;flex-direction:column;gap:10px}
+figcaption{display:flex;flex-direction:column;gap:2px}
+figcaption b{font-family:var(--display);font-size:1.08rem}
+figcaption span{color:var(--muted);font-size:.92rem;max-width:80ch}
+.scroll{overflow-x:auto;border-radius:12px}
+.mock{--m-bg:#120e0c;--m-bg2:#1b1512;--m-panel:#211a16;--m-ink:#fbf2e8;--m-muted:#bfa998;--m-line:#3c2c21;--m-acc:#ff6718;--m-acc-ink:#ff9a5a;--m-hl:#ff671822;--m-ok:#6fcf97;--m-shadow:0 24px 60px -30px #000c;
+  min-width:1080px;display:grid;grid-template-columns:168px 1fr;grid-template-rows:40px 1fr;background:var(--m-bg);color:var(--m-ink);border:1px solid var(--m-line);border-radius:12px;overflow:hidden;font:12.5px/1.4 var(--body);box-shadow:var(--m-shadow)}
+.mock[data-mt="light"]{--m-bg:#f3ebe1;--m-bg2:#eadfd2;--m-panel:#fffaf4;--m-ink:#2b1d19;--m-muted:#6b5446;--m-line:#e2cfbd;--m-acc-ink:#a33e0a;--m-hl:#ff671817;--m-ok:#2f7d4f;--m-shadow:0 20px 50px -30px #5a2d1066}
+.mock *{min-width:0}
+.ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tb{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--m-bg2);border-bottom:1px solid var(--m-line)}
+.tb .mark{width:22px;height:22px;border-radius:6px;background:var(--m-acc);color:#1f0e06;display:grid;place-items:center}
+.tb .mark .ic{width:14px;height:14px;stroke-width:2.2}
+.tb b{font:600 13.5px/1 var(--display)}
+.tb .by{color:var(--m-muted);font-size:11.5px}
+.tb .sp{flex:1}
+.tb .crumb{color:var(--m-muted);font-size:12px}
+.tb .dots{display:flex;gap:6px;color:var(--m-muted);align-items:center}
+.tb .dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--m-muted);display:block}
+.rail{background:var(--m-bg2);border-right:1px solid var(--m-line);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.rail a{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;color:var(--m-muted);text-decoration:none}
+.rail a.on{background:var(--m-hl);color:var(--m-ink);box-shadow:inset 2px 0 0 var(--m-acc)}
+.rail .sep{height:1px;background:var(--m-line);margin:8px 4px}
+.rail .cap{font:600 10px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--m-muted);padding:8px 9px 4px;opacity:.8}
+.rail .foot{margin-top:auto;font-size:11px;color:var(--m-muted);padding:8px 9px;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--m-ok);flex:none}
+.main{padding:14px;display:grid;gap:14px;align-content:start}
+.mh{font:600 15px/1.2 var(--display)}
+.mcap{font:600 10px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--m-muted)}
+.pn{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.mu{color:var(--m-muted)}
+.fn{font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--m-line);background:var(--m-panel);color:var(--m-ink);font:600 12px/1 var(--display);padding:8px 12px;border-radius:999px;white-space:nowrap}
+.btn.pri{background:var(--m-acc);border-color:var(--m-acc);color:#1f0e06}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--m-line);background:var(--m-bg);color:var(--m-ink);padding:6px 10px;border-radius:8px;font-size:12px;white-space:nowrap}
+.chip.on{border-color:var(--m-acc);background:var(--m-hl);color:var(--m-acc-ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.ref{display:inline-block;background:var(--m-hl);color:var(--m-acc-ink);border-radius:5px;padding:1px 6px;font-weight:600}
+.th{border-radius:6px;background:linear-gradient(165deg,#ffc27a,#e0662a 45%,#4a2014)}
+.th.b{background:linear-gradient(140deg,#cbb89e,#8a745c 60%,#4c3d30)}
+.th.c{background:linear-gradient(150deg,#b8c28a,#5f7a4a 60%,#26331f)}
+.th.d{background:linear-gradient(170deg,#9fc7de,#e9c9a0 70%,#b77a3f)}
+.th.e{background:linear-gradient(135deg,#e9a37a,#a8432a)}
+.th.f{background:linear-gradient(160deg,#5a4770,#241a2b)}
+.bar{height:5px;border-radius:3px;background:var(--m-line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--m-acc);border-radius:3px}
+.row{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.field{border:1px solid var(--m-line);background:var(--m-bg);border-radius:7px;padding:6px 9px;font-family:var(--mono);font-size:11.5px}
+
+/* 1 quick drop */
+.m1{grid-template-columns:1fr 268px}
+.dz{border:1.5px dashed var(--m-acc);border-radius:12px;background:var(--m-hl);padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.dz .big{font:600 19px/1.2 var(--display)}
+.dz .gr{width:176px;height:10px;background:var(--m-acc);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 9H16M2 9V1H14V7H6V4H10' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M0 9H16M2 9V1H14V7H6V4H10' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.tile .t{display:flex;align-items:center;gap:7px;font:600 12.5px/1.2 var(--display)}
+.tile .t .ic{color:var(--m-acc-ink)}
+.tile.new{border-style:dashed;background:transparent;color:var(--m-muted);align-items:center;justify-content:center}
+.job{display:flex;flex-direction:column;gap:5px;padding-bottom:10px;border-bottom:1px solid var(--m-line)}
+.job:last-child{border-bottom:0;padding-bottom:0}
+.ok{color:var(--m-ok)}
+
+/* 2 action sheet */
+.m2{grid-template-columns:250px 1fr}
+.filecard .th{aspect-ratio:16/9}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:11.5px}
+.kv dt{color:var(--m-muted)}.kv dd{margin:0}
+.acts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.acts .chip{justify-content:flex-start}
+.steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.step{border:1px solid var(--m-line);border-radius:10px;padding:10px;background:var(--m-bg);display:flex;flex-direction:column;gap:8px;flex:1 1 260px}
+.tog{width:30px;height:17px;border-radius:999px;background:var(--m-acc);position:relative;flex:none}
+.tog::after{content:"";position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:#1f0e06}
+.out{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--m-line);padding-top:10px}
+
+/* 3 crop */
+.m3{grid-template-columns:1fr 262px}
+.stage{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:linear-gradient(180deg,#f6b46a 0%,#ef8a45 38%,#c9582a 60%,#5c2c18 61%,#2f1a12 100%)}
+.stage .sun{position:absolute;left:62%;top:22%;width:13%;aspect-ratio:1;border-radius:50%;background:#ffe2a8;box-shadow:0 0 60px 20px #ffd38a88}
+.stage .hill{position:absolute;inset:auto 0 0 0;height:52%;background:#3a2015;clip-path:polygon(0 46%,14% 30%,30% 40%,44% 12%,56% 12%,58% 30%,74% 22%,88% 38%,100% 28%,100% 100%,0 100%)}
+.stage .wall{position:absolute;left:41%;bottom:38%;width:18%;height:17%;background:repeating-linear-gradient(90deg,#8a745c 0 22%,#6f5b47 22% 25%),#8a745c;clip-path:polygon(0 100%,0 30%,12% 30%,12% 0,30% 0,30% 30%,70% 30%,70% 0,88% 0,88% 30%,100% 30%,100% 100%)}
+.cropbox{position:absolute;top:0;bottom:0;left:35.5%;width:31.64%;border:1.5px solid #fff;box-shadow:0 0 0 2000px #0009;
+  background:linear-gradient(#fff6,#fff6) 33.3% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 66.6% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 0 33.3%/100% 1px no-repeat,linear-gradient(#fff6,#fff6) 0 66.6%/100% 1px no-repeat}
+.cropbox i{position:absolute;width:9px;height:9px;background:#fff;border-radius:2px}
+.cropbox i:nth-child(1){left:-5px;top:-1px}.cropbox i:nth-child(2){right:-5px;top:-1px}
+.cropbox i:nth-child(3){left:-5px;bottom:-1px}.cropbox i:nth-child(4){right:-5px;bottom:-1px}
+.cropbox em{position:absolute;left:6px;top:6px;font:600 10.5px/1 var(--mono);color:#fff;background:#000a;padding:3px 5px;border-radius:4px;font-style:normal}
+.tl{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.strip{position:relative;height:34px;border-radius:6px;overflow:hidden;display:grid;grid-template-columns:repeat(10,1fr);gap:1px;background:var(--m-line)}
+.strip .sel{position:absolute;top:0;bottom:0;left:12%;right:26%;border:2px solid var(--m-acc);border-radius:6px;box-shadow:0 0 0 2000px #0008}
+.ratios{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ratio{border:1px solid var(--m-line);border-radius:8px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;background:var(--m-bg)}
+.ratio i{display:block;border:1.5px solid currentColor;border-radius:2px;height:18px}
+.ratio.on{border-color:var(--m-acc);background:var(--m-hl);color:var(--m-acc-ink);font-weight:600}
+.xywh{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.xywh label{display:flex;align-items:center;gap:6px;color:var(--m-muted);font-size:11px}
+.xywh .field{flex:1;color:var(--m-ink)}
+
+/* 4 color */
+.m4{grid-template-columns:1fr 330px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.art{border-radius:8px;overflow:hidden;border:1px solid var(--m-line);position:relative;background:var(--k0)}
+.art svg{display:block;width:100%;height:auto}
+.art span{position:absolute;left:8px;top:8px;font:600 10.5px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;background:#000b;color:#fff;padding:4px 7px;border-radius:5px}
+.before{--k0:#f3ebe1;--k1:#c8552b;--k2:#cf5e33;--k3:#2b1d19;--k4:#33231d;--k5:#e0662a;--k6:#b77a3f;--k7:#ad7238;--k8:#c14e24;--k9:#e7dccd}
+.after{--k0:#f3ebe1;--k1:#c8552b;--k2:#c8552b;--k3:#2b1d19;--k4:#2b1d19;--k5:#ff6718;--k6:#b77a3f;--k7:#b77a3f;--k8:#c8552b;--k9:#f3ebe1}
+.tabs{display:inline-flex;border:1px solid var(--m-line);border-radius:8px;overflow:hidden;align-self:flex-start}
+.tabs span{padding:6px 14px;font:600 12px/1 var(--display);color:var(--m-muted)}
+.tabs span.on{background:var(--m-acc);color:#1f0e06}
+.slider{position:relative;height:5px;border-radius:3px;background:var(--m-line);flex:1}
+.slider i{position:absolute;left:0;top:0;bottom:0;width:36%;background:var(--m-acc);border-radius:3px}
+.slider b{position:absolute;left:36%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--m-ink);border:2px solid var(--m-acc)}
+.sw{display:grid;grid-template-columns:26px 1fr auto;gap:9px;align-items:center;padding:7px 0;border-bottom:1px solid var(--m-line)}
+.sw:last-of-type{border-bottom:0}
+.sw>i{width:26px;height:26px;border-radius:6px;border:1px solid #0003;display:block}
+.sw .mini{display:inline-flex;gap:3px;vertical-align:middle;margin-left:4px}
+.sw .mini i{width:11px;height:11px;border-radius:3px;border:1px solid #0003;display:block}
+.sw .lk{font-size:11px;color:var(--m-muted);border:1px solid var(--m-line);border-radius:6px;padding:3px 7px}
+
+/* 5 workbench */
+.m5{grid-template-columns:186px 1fr 250px;padding:0;gap:0;align-content:stretch}
+.tree{border-right:1px solid var(--m-line);padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+.tree .n{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px;color:var(--m-muted)}
+.tree .n.l2{padding-left:22px}
+.tree .n.on{background:var(--m-hl);color:var(--m-ink)}
+.tree .n small{margin-left:auto;font-size:10.5px}
+.feed{padding:14px;display:flex;flex-direction:column;gap:12px}
+.run{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:9px}
+.run .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.run .meta{font-size:11px;color:var(--m-muted)}
+.outs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.outs .th{aspect-ratio:4/3}
+.clips{display:flex;flex-wrap:wrap;gap:6px}
+.clip{display:flex;align-items:center;gap:7px;border:1px solid var(--m-line);border-radius:8px;padding:4px 8px 4px 4px;background:var(--m-bg)}
+.clip .th{width:34px;height:22px;border-radius:4px}
+.cmd{border:1.5px solid var(--m-acc);border-radius:12px;background:var(--m-panel);padding:10px;display:flex;flex-direction:column;gap:9px}
+.cmd .txt{line-height:1.9}
+.insp{border-left:1px solid var(--m-line);padding:12px;display:flex;flex-direction:column;gap:12px}
+.refs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.refs .th{aspect-ratio:1}
+.quote{border-left:2px solid var(--m-acc);padding-left:8px;color:var(--m-muted);font-size:11.5px}
+
+@media (max-width:560px){
+  .arch .row{grid-template-columns:1fr}.arch .link{margin-left:0}
+  .phase{grid-template-columns:40px 1fr}
+}
+@media (prefers-reduced-motion:no-preference){nav.toc a,.seg button{transition:background-color .15s,border-color .15s}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bicha" viewBox="0 0 24 24"><path d="M4 3c0 5 2 7 5 8M20 3c0 5-2 7-5 8"/><circle cx="12" cy="15" r="6"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM11 4h4v16h-4zM17 6l3 13"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-engine" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1116 0M12 17l4-7"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/><circle cx="9" cy="9" r="1.2"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2 6.5 6.5 2.5-6.5 2.5L12 21l-2-6.5L3.500 12 10 9.500z"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></symbol>
+  <symbol id="i-pal" viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16c1.600 0 2-1 2-2s-.500-2 1-2h2a3 3 0 003-3c0-4.500-3.600-9-8-9z"/><circle cx="8.500" cy="11" r="1"/><circle cx="12" cy="8" r="1"/></symbol>
+  <symbol id="i-scis" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.500"/><circle cx="6" cy="17" r="2.500"/><path d="M8 8.500L20 17M8 15.500L20 7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="kalathos" viewBox="0 0 200 220">
+    <rect width="200" height="220" fill="var(--k0)"/>
+    <ellipse cx="100" cy="204" rx="58" ry="7" fill="var(--k9)"/>
+    <clipPath id="kbody"><path d="M58 34h84l-6 12c26 34 24 112-6 152H70C40 158 38 80 64 46z"/></clipPath>
+    <path d="M58 34h84l-6 12c26 34 24 112-6 152H70C40 158 38 80 64 46z" fill="var(--k1)"/>
+    <g clip-path="url(#kbody)">
+      <rect x="30" y="64" width="140" height="9" fill="var(--k3)"/>
+      <rect x="30" y="76" width="140" height="4" fill="var(--k6)"/>
+      <rect x="30" y="126" width="140" height="8" fill="var(--k4)"/>
+      <rect x="30" y="176" width="140" height="22" fill="var(--k8)"/>
+      <g fill="none" stroke-width="3.500">
+        <circle cx="66" cy="103" r="13" stroke="var(--k3)"/><circle cx="66" cy="103" r="6" stroke="var(--k5)"/>
+        <circle cx="100" cy="103" r="13" stroke="var(--k3)"/><circle cx="100" cy="103" r="6" stroke="var(--k5)"/>
+        <circle cx="134" cy="103" r="13" stroke="var(--k3)"/><circle cx="134" cy="103" r="6" stroke="var(--k5)"/>
+        <path d="M40 166l10-20 10 20 10-20 10 20 10-20 10 20 10-20 10 20 10-20 10 20 10-20 10 20" stroke="var(--k7)"/>
+      </g>
+    </g>
+    <rect x="52" y="26" width="96" height="10" rx="3" fill="var(--k2)"/>
+  </symbol>
+</svg>
+
+<header>
+  <div class="wrap">
+    <span class="eyebrow">Ekiar Studio · product plan · 12 Dec 2026</span>
+    <h1>Mediapp plan and mockups</h1>
+    <p class="lede col">A desktop app that turns one media file into another with a single drop, and grows into a workshop for AI-assisted image and video work. This page proposes the product shape, the stack, the names, and what the screens look like.</p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#shape">Product shape</a><a href="#mockups">Mockups</a><a href="#naming">Output rules</a><a href="#stack">Stack</a><a href="#data">Data</a><a href="#ai">AI engines</a><a href="#roadmap">Roadmap</a><a href="#more">More tools</a><a href="#names">Names</a><a href="#risks">Risks</a><a href="#questions">Open questions</a>
+    </nav>
+  </div>
+  <div class="greca" role="presentation"></div>
+</header>
+
+<section id="shape">
+  <div class="wrap">
+    <h2>Three layers, one engine</h2>
+    <p class="col">Everything the brief lists fits in three layers that share the same engine. A <strong>recipe</strong> is a tool, its settings and a naming rule. Quick Drop tiles, editors, project runs and a future command line all execute recipes through one job queue, so a feature built once is available everywhere.</p>
+    <div class="grid3">
+      <div class="card"><span class="n">LAYER 1</span><h3>Quick Drop</h3><p>Drop a file, pick a recipe (or drop straight onto one), get the result next to the original. No project, no save dialog. This is the first release.</p></div>
+      <div class="card"><span class="n">LAYER 2</span><h3>Tools</h3><p>Focused editors for jobs that need eyes: crop and trim, color reduction for raster and vector, upscale with a before and after view.</p></div>
+      <div class="card"><span class="n">LAYER 3</span><h3>Workbench</h3><p>Projects with folders, saved styles and characters, and a command bar that runs workflows on ComfyUI or cloud services. A feed of runs, with no chatbot.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="mockups">
+  <div class="wrap">
+    <div class="mbar">
+      <h2>Mockups</h2>
+      <div class="seg" role="group" aria-label="Mockup theme">
+        <button type="button" id="mt-dark" aria-pressed="true">Dark</button>
+        <button type="button" id="mt-light" aria-pressed="false">Light</button>
+      </div>
+    </div>
+    <p class="col note">Colors and type come from ekiarstudio.com. "Tesela" is the working name used here (see <a href="#names">Names</a>). The horned mark and the gradient thumbnails are placeholders for La Bicha artwork and real media.</p>
+
+    <!-- 1 -->
+    <figure>
+      <figcaption><b>1. Quick Drop</b><span>The home screen. Drop on the big zone to choose an action, or drop directly on a recipe tile to run it with zero clicks. Each tile shows the file name it will produce.</span></figcaption>
+      <div class="scroll"><div class="mock">
+        <div class="tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Tesela</b><span class="by">by Ekiar Studio</span><span class="sp"></span><span class="dots"><svg class="ic"><use href="#i-sun"/></svg><i></i><i></i><i></i></span></div>
+        <div class="rail">
+          <a class="on"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <a><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+          <a><svg class="ic"><use href="#i-lib"/></svg>Styles &amp; characters</a>
+          <div class="sep"></div>
+          <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+          <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+          <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          <div class="foot"><span class="dot"></span>ComfyUI connected</div>
+        </div>
+        <div class="main m1">
+          <div class="stack">
+            <div class="dz">
+              <svg class="ic" style="width:26px;height:26px;color:var(--m-acc-ink)"><use href="#i-drop"/></svg>
+              <span class="big">Drop files or folders here</span>
+              <span class="mu">Images, video, GIF, animated WebP, SVG. Results are saved next to the original.</span>
+              <span class="gr"></span>
+            </div>
+            <div class="row between"><span class="mcap">Recipes · drop on a tile to run it</span><span class="mu">Ctrl+1…9 runs a recipe on the clipboard</span></div>
+            <div class="tiles">
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-img"/></svg>Image to WebP</span><span class="fn mu">name.webp</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-img"/></svg>Image to PNG</span><span class="fn mu">name.png</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-film"/></svg>Video to MP4</span><span class="fn mu">name.mp4</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-speed"/></svg>Speed 2×</span><span class="fn mu">name_speed_2x.mp4</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-mute"/></svg>Mute</span><span class="fn mu">name_muted.mp4</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-crop"/></svg>Crop 9:16</span><span class="fn mu">name_crop.mp4</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-swap"/></svg>Video to GIF</span><span class="fn mu">name.gif</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-swap"/></svg>Images to animation</span><span class="fn mu">asks for a name</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-spark"/></svg>Upscale 2×</span><span class="fn mu">name_2x.png</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-pal"/></svg>Reduce to 8 colors</span><span class="fn mu">name_8colors.png</span></div>
+              <div class="tile"><span class="t"><svg class="ic"><use href="#i-speed"/></svg>Speed 2× + mute</span><span class="fn mu">name_speed_2x_muted.mp4</span></div>
+              <div class="tile new"><span class="row"><svg class="ic"><use href="#i-plus"/></svg>New recipe</span></div>
+            </div>
+          </div>
+          <div class="pn">
+            <div class="row between"><span class="mh">Queue</span><span class="mu">1 running · 3 done</span></div>
+            <div class="job"><span class="fn">paseo_murcia.mov → paseo_murcia.mp4</span><div class="bar"><i style="width:62%"></i></div><span class="row between mu"><span>Video to MP4 · 62%</span><span>0:18 left</span></span></div>
+            <div class="job"><span class="fn">bicha_giro.mp4 → bicha_giro_muted.mp4</span><span class="row ok"><svg class="ic"><use href="#i-check"/></svg>Done · 2.1 s</span></div>
+            <div class="job"><span class="fn">cartel_feria.png → cartel_feria.webp</span><span class="row ok"><svg class="ic"><use href="#i-check"/></svg>Done · 3.4 MB → 1.1 MB</span></div>
+            <div class="job"><span class="fn">oppidum_01.mp4 → oppidum_01.gif</span><span class="row ok"><svg class="ic"><use href="#i-check"/></svg>Done · 480 px · 15 fps</span></div>
+            <span class="btn" style="align-self:flex-start"><svg class="ic"><use href="#i-folder"/></svg>Show in folder</span>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+
+    <!-- 2 -->
+    <figure>
+      <figcaption><b>2. After a drop: pick actions</b><span>The app reads the file and shows only the actions that apply to it. Actions chain, and the output name updates as you add steps. Any chain can be saved as a recipe tile.</span></figcaption>
+      <div class="scroll"><div class="mock">
+        <div class="tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Tesela</b><span class="crumb">Quick Drop / oppidum_flyover.mov</span><span class="sp"></span><span class="dots"><svg class="ic"><use href="#i-sun"/></svg><i></i><i></i><i></i></span></div>
+        <div class="rail">
+          <a class="on"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <a><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+          <a><svg class="ic"><use href="#i-lib"/></svg>Styles &amp; characters</a>
+          <div class="sep"></div>
+          <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+          <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+          <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+        </div>
+        <div class="main m2">
+          <div class="pn filecard">
+            <div class="th"></div>
+            <span class="fn">oppidum_flyover.mov</span>
+            <dl class="kv"><dt>Type</dt><dd>Video · ProRes 422</dd><dt>Size</dt><dd>1920 × 1080 · 30 fps</dd><dt>Length</dt><dd>0:42</dd><dt>Audio</dt><dd>Stereo AAC</dd><dt>Weight</dt><dd>148 MB</dd><dt>Folder</dt><dd class="fn">D:\Footage\Murcia\</dd></dl>
+          </div>
+          <div class="pn">
+            <span class="mcap">What do you want to do with this video?</span>
+            <div class="acts">
+              <span class="chip"><svg class="ic"><use href="#i-film"/></svg>Convert</span>
+              <span class="chip on"><svg class="ic"><use href="#i-speed"/></svg>Speed</span>
+              <span class="chip on"><svg class="ic"><use href="#i-mute"/></svg>Mute</span>
+              <span class="chip"><svg class="ic"><use href="#i-crop"/></svg>Crop</span>
+              <span class="chip"><svg class="ic"><use href="#i-scis"/></svg>Trim</span>
+              <span class="chip"><svg class="ic"><use href="#i-swap"/></svg>To GIF / WebP</span>
+              <span class="chip"><svg class="ic"><use href="#i-queue"/></svg>Extract audio</span>
+              <span class="chip"><svg class="ic"><use href="#i-drop"/></svg>Fit under a size</span>
+              <span class="chip"><svg class="ic"><use href="#i-spark"/></svg>Upscale</span>
+              <span class="chip"><svg class="ic"><use href="#i-img"/></svg>Export frames</span>
+            </div>
+            <div class="steps">
+              <div class="step">
+                <span class="row between"><b>1 · Speed</b><span class="mu">0:42 → 0:21</span></span>
+                <div class="chips"><span class="chip">0.25×</span><span class="chip">0.5×</span><span class="chip">1.5×</span><span class="chip on">2×</span><span class="chip">4×</span><span class="chip">Custom</span></div>
+                <span class="row"><span class="tog"></span>Smooth slow motion (frame blending) when slowing down</span>
+              </div>
+              <svg class="ic mu"><use href="#i-play"/></svg>
+              <div class="step">
+                <span class="row between"><b>2 · Mute</b><span class="mu">removes the audio track</span></span>
+                <span class="mu">Video is copied without re-encoding when no other step needs it, so muting alone takes about a second.</span>
+              </div>
+            </div>
+            <div class="out">
+              <span class="mu">Saves as</span><span class="field">D:\Footage\Murcia\oppidum_flyover_speed_2x_muted.mov</span>
+              <span class="sp" style="flex:1"></span>
+              <span class="btn"><svg class="ic"><use href="#i-plus"/></svg>Save as recipe</span>
+              <span class="btn pri"><svg class="ic"><use href="#i-play"/></svg>Run</span>
+            </div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+
+    <!-- 3 -->
+    <figure>
+      <figcaption><b>3. Crop a video</b><span>Proportion presets or a free frame, with exact pixel values for when they matter. The timeline lets you trim in the same pass.</span></figcaption>
+      <div class="scroll"><div class="mock">
+        <div class="tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Tesela</b><span class="crumb">Tools / Crop / oppidum_flyover.mov</span><span class="sp"></span><span class="dots"><svg class="ic"><use href="#i-sun"/></svg><i></i><i></i><i></i></span></div>
+        <div class="rail">
+          <a><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a class="on"><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <div class="cap">Video</div>
+          <a class="on"><svg class="ic"><use href="#i-crop"/></svg>Crop</a>
+          <a><svg class="ic"><use href="#i-scis"/></svg>Trim</a>
+          <a><svg class="ic"><use href="#i-speed"/></svg>Speed</a>
+          <div class="cap">Image</div>
+          <a><svg class="ic"><use href="#i-pal"/></svg>Colors</a>
+          <a><svg class="ic"><use href="#i-spark"/></svg>Upscale</a>
+        </div>
+        <div class="main m3">
+          <div class="stack" style="gap:10px">
+            <div class="stage"><div class="sun"></div><div class="hill"></div><div class="wall"></div>
+              <div class="cropbox"><i></i><i></i><i></i><i></i><em>608 × 1080</em></div>
+            </div>
+            <div class="tl">
+              <span class="btn"><svg class="ic"><use href="#i-play"/></svg>0:11.20</span>
+              <div class="strip"><div class="th"></div><div class="th"></div><div class="th e"></div><div class="th"></div><div class="th e"></div><div class="th"></div><div class="th b"></div><div class="th b"></div><div class="th f"></div><div class="th f"></div><div class="sel"></div></div>
+              <span class="fn mu">0:05 – 0:31</span>
+            </div>
+          </div>
+          <div class="pn">
+            <span class="mcap">Proportion</span>
+            <div class="ratios">
+              <span class="ratio"><i style="width:22px;border-style:dashed"></i>Free</span>
+              <span class="ratio"><i style="width:18px"></i>1:1</span>
+              <span class="ratio"><i style="width:14.4px"></i>4:5</span>
+              <span class="ratio on"><i style="width:10px"></i>9:16</span>
+              <span class="ratio"><i style="width:32px"></i>16:9</span>
+              <span class="ratio"><i style="width:24px"></i>4:3</span>
+              <span class="ratio"><i style="width:27px"></i>3:2</span>
+              <span class="ratio"><i style="width:36px;height:15px"></i>21:9</span>
+            </div>
+            <span class="mcap">Frame, in pixels</span>
+            <div class="xywh">
+              <label>X<span class="field">682</span></label><label>Y<span class="field">0</span></label>
+              <label>W<span class="field">608</span></label><label>H<span class="field">1080</span></label>
+            </div>
+            <span class="row"><span class="tog"></span>Also trim to the selected range</span>
+            <span class="mcap">Saves as</span>
+            <span class="field">oppidum_flyover_crop.mov</span>
+            <div class="row"><span class="btn pri"><svg class="ic"><use href="#i-play"/></svg>Crop</span><span class="btn">Save as recipe</span></div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+
+    <!-- 4 -->
+    <figure>
+      <figcaption><b>4. Reduce colors (vector)</b><span>In an SVG, lowering the count merges each removed color into the closest one that already exists, so no new colors appear. Any color can be locked or replaced with an exact value. Raster images use the same panel with palette quantization.</span></figcaption>
+      <div class="scroll"><div class="mock">
+        <div class="tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Tesela</b><span class="crumb">Tools / Colors / kalathos.svg</span><span class="sp"></span><span class="dots"><svg class="ic"><use href="#i-sun"/></svg><i></i><i></i><i></i></span></div>
+        <div class="rail">
+          <a><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a class="on"><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <div class="cap">Video</div>
+          <a><svg class="ic"><use href="#i-crop"/></svg>Crop</a>
+          <a><svg class="ic"><use href="#i-scis"/></svg>Trim</a>
+          <a><svg class="ic"><use href="#i-speed"/></svg>Speed</a>
+          <div class="cap">Image</div>
+          <a class="on"><svg class="ic"><use href="#i-pal"/></svg>Colors</a>
+          <a><svg class="ic"><use href="#i-spark"/></svg>Upscale</a>
+        </div>
+        <div class="main m4">
+          <div class="cmp">
+            <div class="art before"><svg viewBox="0 0 200 220"><use href="#kalathos"/></svg><span>Before · 10 colors</span></div>
+            <div class="art after"><svg viewBox="0 0 200 220"><use href="#kalathos"/></svg><span>After · 5 colors</span></div>
+          </div>
+          <div class="pn">
+            <span class="tabs"><span>Raster</span><span class="on">Vector</span></span>
+            <div class="row"><span class="mu">Colors</span><div class="slider"><i></i><b></b></div><span class="field">5</span><span class="mu">of 10</span></div>
+            <div>
+              <div class="sw"><i style="background:#c8552b"></i><span><span class="fn">#c8552b</span> · 46%<br><span class="mu">absorbed <span class="mini"><i style="background:#cf5e33"></i><i style="background:#c14e24"></i></span></span></span><span class="lk">Replace…</span></div>
+              <div class="sw"><i style="background:#2b1d19"></i><span><span class="fn">#2b1d19</span> · 21%<br><span class="mu">absorbed <span class="mini"><i style="background:#33231d"></i></span></span></span><span class="lk">Locked</span></div>
+              <div class="sw"><i style="background:#f3ebe1"></i><span><span class="fn">#f3ebe1</span> · 19%<br><span class="mu">absorbed <span class="mini"><i style="background:#e7dccd"></i></span></span></span><span class="lk">Replace…</span></div>
+              <div class="sw"><i style="background:#b77a3f"></i><span><span class="fn">#b77a3f</span> · 8%<br><span class="mu">absorbed <span class="mini"><i style="background:#ad7238"></i></span></span></span><span class="lk">Replace…</span></div>
+              <div class="sw"><i style="background:#ff6718"></i><span><span class="fn">#ff6718</span> · 6%<br><span class="mu">replaced from <span class="mini"><i style="background:#e0662a"></i></span> by hand</span></span><span class="lk">Replace…</span></div>
+            </div>
+            <div class="out" style="padding-top:10px"><span class="field" style="flex:1">kalathos_5colors.svg</span><span class="btn pri"><svg class="ic"><use href="#i-check"/></svg>Save</span></div>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+
+    <!-- 5 -->
+    <figure>
+      <figcaption><b>5. Project workbench</b><span>A project is a folder of inputs, outputs and references. The command bar picks a workflow, takes plain text plus @ references to assets, styles and characters, and sends the run to a local or cloud engine. Each run stays in the feed with its settings, so it can be repeated or adjusted.</span></figcaption>
+      <div class="scroll"><div class="mock">
+        <div class="tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Tesela</b><span class="crumb">Projects / Feria de Murcia 2027</span><span class="sp"></span><span class="dots"><svg class="ic"><use href="#i-sun"/></svg><i></i><i></i><i></i></span></div>
+        <div class="rail">
+          <a><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <a class="on"><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+          <a><svg class="ic"><use href="#i-lib"/></svg>Styles &amp; characters</a>
+          <div class="sep"></div>
+          <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+          <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+          <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          <div class="foot"><span class="dot"></span>ComfyUI · RTX 4070</div>
+        </div>
+        <div class="main m5">
+          <div class="tree">
+            <span class="mcap" style="padding:2px 6px 6px">Feria de Murcia 2027</span>
+            <span class="n"><svg class="ic"><use href="#i-folder"/></svg>Inputs<small>14</small></span>
+            <span class="n l2 on"><svg class="ic"><use href="#i-img"/></svg>plaza_01.png</span>
+            <span class="n l2"><svg class="ic"><use href="#i-img"/></svg>plaza_02.png</span>
+            <span class="n l2"><svg class="ic"><use href="#i-film"/></svg>entrevista.mp4</span>
+            <span class="n"><svg class="ic"><use href="#i-folder"/></svg>Outputs<small>38</small></span>
+            <span class="n l2"><svg class="ic"><use href="#i-folder"/></svg>2026-12-12</span>
+            <span class="n"><svg class="ic"><use href="#i-pal"/></svg>Styles<small>3</small></span>
+            <span class="n l2"><svg class="ic"><use href="#i-spark"/></svg>Fresco íbero</span>
+            <span class="n"><svg class="ic"><use href="#i-bicha"/></svg>Characters<small>2</small></span>
+            <span class="n l2"><svg class="ic"><use href="#i-spark"/></svg>La Bicha</span>
+            <span class="n"><svg class="ic"><use href="#i-engine"/></svg>Workflows<small>6</small></span>
+          </div>
+          <div class="feed">
+            <div class="run">
+              <div class="hd"><span><b>Auto-cuts</b> from <span class="ref">@entrevista.mp4</span></span><span class="meta">Local · scene + silence detection · 0:48</span></div>
+              <div class="clips">
+                <span class="clip"><span class="th b"></span>Clip 1 · 0:14</span><span class="clip"><span class="th b"></span>Clip 2 · 0:31</span><span class="clip"><span class="th d"></span>Clip 3 · 0:09</span><span class="clip"><span class="th d"></span>Clip 4 · 0:22</span><span class="clip"><span class="th b"></span>Clip 5 · 0:18</span><span class="clip"><span class="th f"></span>Clip 6 · 0:27</span>
+              </div>
+            </div>
+            <div class="run">
+              <div class="hd"><span><b>Restyle image</b> <span class="ref">@plaza_01.png</span> with <span class="ref">@Fresco íbero</span> and <span class="ref">@La Bicha</span></span><span class="meta">ComfyUI · 4 outputs · 1:12</span></div>
+              <div class="outs"><div class="th"></div><div class="th e"></div><div class="th d"></div><div class="th c"></div></div>
+              <div class="row"><span class="btn">Run again</span><span class="btn">Change settings</span><span class="btn"><svg class="ic"><use href="#i-spark"/></svg>Upscale selected</span></div>
+            </div>
+            <div class="cmd">
+              <div class="row"><span class="chip on"><svg class="ic"><use href="#i-spark"/></svg>Restyle image ▾</span><span class="chip"><svg class="ic"><use href="#i-engine"/></svg>ComfyUI (local) ▾</span><span class="chip">4 variations ▾</span></div>
+              <div class="txt"><span class="ref">@plaza_02.png</span> at dusk, lanterns lit, crowd in the background, in <span class="ref">@Fresco íbero</span> with <span class="ref">@La Bicha</span> in the foreground <span class="mu">|</span></div>
+              <div class="row between"><span class="mu">Type @ to reference an asset, style or character</span><span class="btn pri"><svg class="ic"><use href="#i-play"/></svg>Run</span></div>
+            </div>
+          </div>
+          <div class="insp">
+            <span class="mcap">Style</span>
+            <b style="font:600 14px/1.2 var(--display)">Fresco íbero</b>
+            <div class="refs"><div class="th e"></div><div class="th b"></div><div class="th"></div></div>
+            <p class="quote">Flat ochre and terracotta pigments, bold dark outlines, concentric circle and zigzag borders, worn plaster texture.</p>
+            <div class="row"><span class="mu">Strength</span><div class="slider"><i style="width:70%"></i><b style="left:70%"></b></div><span class="fn">0.70</span></div>
+            <span class="mcap" style="margin-top:6px">Character</span>
+            <b style="font:600 14px/1.2 var(--display)">La Bicha</b>
+            <div class="refs"><div class="th d"></div><div class="th e"></div><div class="th f"></div></div>
+            <p class="quote">Red-haired girl with small bull horns, hooded Iberian tunic with fret trim, bronze medallions.</p>
+            <span class="btn" style="align-self:flex-start"><svg class="ic"><use href="#i-plus"/></svg>Add reference</span>
+          </div>
+        </div>
+      </div></div>
+    </figure>
+  </div>
+</section>
+
+<section id="naming">
+  <div class="wrap">
+    <h2>Output rules</h2>
+    <p class="col">These are the rules from the brief, plus three proposed ones marked as such. Results go in the same folder as the source.</p>
+    <div class="tblwrap"><table>
+      <thead><tr><th>Action</th><th>Source</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Convert image format</td><td class="mono">cartel.png</td><td class="mono">cartel.webp</td></tr>
+        <tr><td>Convert video format</td><td class="mono">paseo.mov</td><td class="mono">paseo.mp4</td></tr>
+        <tr><td>Change video speed</td><td class="mono">paseo.mp4</td><td class="mono">paseo_speed_2x.mp4</td></tr>
+        <tr><td>Mute video</td><td class="mono">paseo.mp4</td><td class="mono">paseo_muted.mp4</td></tr>
+        <tr><td>Crop video</td><td class="mono">paseo.mp4</td><td class="mono">paseo_crop.mp4</td></tr>
+        <tr><td>Video to GIF or animated WebP</td><td class="mono">paseo.mp4</td><td class="mono">paseo.gif · paseo.webp</td></tr>
+        <tr><td>Images to GIF, animated WebP or video</td><td class="mono">f_001.png … f_048.png</td><td>The name you type: <span class="mono">giro.gif</span>, <span class="mono">giro.webp</span>, <span class="mono">giro.mp4</span></td></tr>
+        <tr><td>Upscale <span class="pill q">proposed</span></td><td class="mono">cartel.png</td><td class="mono">cartel_2x.png</td></tr>
+        <tr><td>Reduce colors <span class="pill q">proposed</span></td><td class="mono">cartel.png</td><td class="mono">cartel_8colors.png</td></tr>
+        <tr><td>Chained actions <span class="pill q">proposed</span></td><td class="mono">paseo.mp4</td><td class="mono">paseo_speed_2x_muted.mp4</td></tr>
+      </tbody>
+    </table></div>
+    <ul class="clean col">
+      <li><strong>Originals are never modified or overwritten.</strong> If the result name already exists, the app adds <code>(2)</code>, <code>(3)</code> and so on.</li>
+      <li>If the source folder is read-only, the app asks once for a destination and remembers it for the session.</li>
+      <li>Every recipe can override its rule with tokens: <code>{name}</code>, <code>{ext}</code>, <code>{speed}</code>, <code>{w}x{h}</code>, <code>{date}</code>.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="stack">
+  <div class="wrap">
+    <h2>Stack proposal</h2>
+    <p class="col"><strong>Recommended: Tauri 2 with a Rust core and a Svelte 5 + TypeScript interface.</strong> The interface is a web app, which gives the look you want and reuses web skills. The heavy work runs in Rust and in bundled native engines, with direct access to local files. The shell stays small, and the same codebase builds for Windows, macOS and Linux.</p>
+    <div class="tblwrap"><table>
+      <thead><tr><th></th><th class="rec">Tauri 2 + Rust + Svelte <span class="pill">Recommended</span></th><th>Electron + TypeScript</th><th>Flutter + Rust</th><th>Qt 6 / QML + C++</th></tr></thead>
+      <tbody>
+        <tr><td><b>Interface</b></td><td class="rec">Web stack, full design freedom</td><td>Web stack, full design freedom</td><td>Own widget toolkit; web look takes more work</td><td>QML; slowest to iterate on visuals</td></tr>
+        <tr><td><b>Heavy processing</b></td><td class="rec">Rust in process, plus native engines</td><td>Node starts the same engines; native add-ons for the rest</td><td>Rust through a bridge</td><td>Native C++</td></tr>
+        <tr><td><b>App weight</b></td><td class="rec">Small shell; size is mostly FFmpeg and models</td><td>Ships a full Chromium; highest memory use</td><td>Medium</td><td>Medium</td></tr>
+        <tr><td><b>Media preview</b></td><td class="rec">System webview, so codec support differs per OS (weakest on Linux)</td><td>Same Chromium everywhere</td><td>Video plugins of uneven quality on desktop</td><td>Qt Multimedia</td></tr>
+        <tr><td><b>Platforms</b></td><td class="rec">Windows, macOS, Linux; iOS and Android possible later</td><td>Windows, macOS, Linux</td><td>Desktop and mobile</td><td>Desktop first</td></tr>
+        <tr><td><b>Learning cost</b></td><td class="rec">Rust for the core</td><td>Lowest</td><td>Dart and Rust</td><td>C++</td></tr>
+        <tr><td><b>Verdict</b></td><td class="rec">Best balance of speed, size and local access</td><td>Fallback if webview preview blocks us</td><td>Only if phones come first</td><td>Not a fit for a web-style UI</td></tr>
+      </tbody>
+    </table></div>
+    <p class="col note">The preview weakness of Tauri has a fix we need anyway: the app makes a small proxy file or frame thumbnails with FFmpeg for anything the webview cannot play (ProRes, HEVC, odd containers). No browser shell plays those natively.</p>
+
+    <h3>Architecture</h3>
+    <div class="arch">
+      <div class="row"><span class="lab">Interface</span><div class="boxes">
+        <div class="bx"><b>Svelte 5 + TypeScript</b><span>Quick Drop, editors, workbench</span></div>
+        <div class="bx"><b>Design tokens</b><span>Ekiar palette, dark and light, ES and EN</span></div>
+      </div></div>
+      <div class="link">↕ typed commands and progress events</div>
+      <div class="row"><span class="lab">Rust core</span><div class="boxes">
+        <div class="bx"><b>Recipes</b><span>Tool + settings + naming rule</span></div>
+        <div class="bx"><b>Job queue</b><span>Progress, cancel, CPU and GPU limits</span></div>
+        <div class="bx"><b>Catalog</b><span>SQLite: assets, runs, styles, characters</span></div>
+        <div class="bx"><b>Providers</b><span>One interface for local and cloud engines</span></div>
+      </div></div>
+      <div class="link">↕ processes, libraries, HTTP and WebSocket</div>
+      <div class="row"><span class="lab">Engines</span><div class="boxes">
+        <div class="bx"><b>FFmpeg</b><span>Video, audio, GIF, animated WebP</span></div>
+        <div class="bx"><b>Image codecs</b><span>PNG, JPEG, WebP, AVIF, TIFF, quantization</span></div>
+        <div class="bx"><b>Vector</b><span>SVG parse, render, recolor, tracing</span></div>
+        <div class="bx"><b>ONNX Runtime</b><span>Upscale, background removal on the GPU</span></div>
+        <div class="bx"><b>ComfyUI client</b><span>Local server on your machine</span></div>
+        <div class="bx"><b>Cloud adapters</b><span>Hosted models through their APIs</span></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="wrap">
+    <h2>Data and files</h2>
+    <div class="two">
+      <div class="stack">
+        <p>A project is a normal folder you can move, back up or zip. Its catalog is a SQLite file inside it, so the project is portable. A small global database holds recipes, engines and recent items.</p>
+        <ul class="clean">
+          <li><strong>Asset</strong>: a file with its type, size, hash, thumbnail and tags.</li>
+          <li><strong>Run</strong>: which recipe or workflow ran, on which engine, with which inputs and settings, and what it produced. This is the history shown in the feed and what makes "run again" possible.</li>
+          <li><strong>Style</strong>: reference images, a style prompt, or both, plus strength.</li>
+          <li><strong>Character</strong>: reference images, a description prompt, or both, plus an optional trained model file.</li>
+          <li><strong>Workflow</strong>: a ComfyUI graph or a cloud model, with a list of which inputs the app fills in.</li>
+          <li><strong>API keys</strong> live in the operating system keychain and never in project files.</li>
+        </ul>
+      </div>
+<pre>Feria de Murcia 2027/
+  project.tesela        catalog (SQLite)
+  inputs/               files you add (copied or linked)
+  outputs/
+    2026-12-12/         results, named by rule
+  refs/
+    styles/fresco-ibero/
+    characters/la-bicha/
+  workflows/            ComfyUI JSON + bindings
+  .cache/               thumbnails, proxies (safe to delete)</pre>
+    </div>
+  </div>
+</section>
+
+<section id="ai">
+  <div class="wrap">
+    <h2>AI engines</h2>
+    <div class="grid3">
+      <div class="card"><h3>Built in</h3><p>Upscaling and background removal run inside the app on the GPU through ONNX Runtime (DirectML on Windows, CUDA for NVIDIA, Core ML on Mac). Models download on first use and the model manager shows size and licence.</p></div>
+      <div class="card"><h3>ComfyUI on your machine</h3><p>The app connects to a running ComfyUI, uploads inputs, queues the graph and streams progress. Workflows are ordinary ComfyUI API JSON files with a bindings file beside them, so you can add your own.</p></div>
+      <div class="card"><h3>Cloud services</h3><p>Each service is an adapter behind the same provider interface, so a workflow can offer "local" and "cloud" as a simple choice. Runs show the cost when the service reports it.</p></div>
+    </div>
+    <div class="two">
+      <div class="stack">
+        <h3>How a workflow plugs in</h3>
+        <p class="note">The bindings file tells the app which node fields to fill. That is what lets the command bar accept @ references and show sliders without opening ComfyUI.</p>
+      </div>
+<pre>{
+  "name": "Restyle image",
+  "graph": "restyle.api.json",
+  "inputs": {
+    "image":     { "node": "12", "field": "image", "type": "image" },
+    "style":     { "node": "21", "field": "image", "type": "style" },
+    "character": { "node": "24", "field": "image", "type": "character" },
+    "prompt":    { "node": "6",  "field": "text",  "type": "text" },
+    "strength":  { "node": "3",  "field": "denoise", "min": 0, "max": 1 }
+  },
+  "outputs": [{ "node": "9", "type": "image" }]
+}</pre>
+    </div>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <h2>Roadmap</h2>
+    <div>
+      <div class="phase"><span class="k">0</span><div class="stack" style="gap:4px"><h3>Foundations</h3><p>Repository, Tauri shell, design tokens, job queue with progress and cancel, FFmpeg bundled, naming-rule engine.</p><p class="done">Done when a dropped file runs one fixed recipe and reports progress.</p></div></div>
+      <div class="phase"><span class="k">1</span><div class="stack" style="gap:4px"><h3>Quick Drop, the first release</h3><p>All seven drop actions from the brief, recipes and chains, batch drops, queue, dark and light themes, Spanish and English. <strong>Decided 13 Dec 2026: the floating pad ships in this release.</strong> It is a second, always-on-top window with the pinned recipes, drop-in from any folder, progress, "show in folder" and a button to open the full window. Dragging results out of the pad into other apps comes later.</p><p class="done">Done when every row of the output rules table works on a clean Windows install with no settings touched, from the main window and from the pad.</p></div></div>
+      <div class="phase"><span class="k">2</span><div class="stack" style="gap:4px"><h3>Image lab</h3><p>Color reduction for raster and vector, replace a color, raster to vector tracing, resize, strip metadata.</p><p class="done">Done when mockup 4 works on real SVG and PNG files.</p></div></div>
+      <div class="phase"><span class="k">3</span><div class="stack" style="gap:4px"><h3>Local AI</h3><p>Image upscaling, then video upscaling, background removal, model manager.</p><p class="done">Done when a 1080p image upscales 2× on a mid-range GPU and on CPU as a slow fallback.</p></div></div>
+      <div class="phase"><span class="k">4</span><div class="stack" style="gap:4px"><h3>Projects and library</h3><p>Project folders, catalog, run history, styles and characters.</p><p class="done">Done when a project can be zipped, moved to another PC and opened with its history intact.</p></div></div>
+      <div class="phase"><span class="k">5</span><div class="stack" style="gap:4px"><h3>Workbench</h3><p>ComfyUI connection, workflow bindings, first cloud adapters, command bar with @ references.</p><p class="done">Done when mockup 5 runs the same workflow locally and on one cloud service.</p></div></div>
+      <div class="phase"><span class="k">6</span><div class="stack" style="gap:4px"><h3>Video AI and release polish</h3><p>Auto-cuts from scene and silence detection, transcript-based highlights, captions. Signed installers, auto-update, macOS and Linux builds.</p><p class="done">Done when the app installs and updates itself on all three systems.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="more">
+  <div class="wrap">
+    <h2>More tools that fit</h2>
+    <div class="grid3">
+      <div class="card"><h3>Video</h3><ul class="clean"><li>Trim, rotate, flip</li><li>Fit under a size (for example 10 MB)</li><li>Extract audio, export frames</li><li>Seamless loop, frame interpolation</li><li>Captions from local speech to text</li></ul></div>
+      <div class="card"><h3>Image</h3><ul class="clean"><li>Resize to social presets</li><li>Background removal</li><li>Raster to vector tracing, SVG clean-up</li><li>Strip metadata</li><li>Icon and favicon sets</li></ul></div>
+      <div class="card"><h3>Close to what the studio does</h3><ul class="clean"><li>Reduce an image to your filament colors for multicolor 3D prints</li><li>Sprite sheets and power-of-two textures for games</li><li>Watch folders that run a recipe on new files</li><li>"Send to" entry in Explorer and Finder</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="names">
+  <div class="wrap">
+    <h2>Name proposals</h2>
+    <p class="col note">All six draw on the same Iberian world as Ekiar and La Bicha. None has been checked for trademarks, domains or app store conflicts yet.</p>
+    <div class="names">
+      <div class="card"><span class="pill" style="align-self:flex-start">First choice</span><h3>Tesela</h3><p>A mosaic tile. The <em>ekiar</em> signature survives on the Caminreal mosaic. Each file is a tile and each project a mosaic. Short and easy to say in Spanish and English.</p></div>
+      <div class="card"><span class="pill q" style="align-self:flex-start">Second</span><h3>Likine</h3><p>The artisan who signed that mosaic: <em>likine-te ekiar</em>, "Likine made it". The app is the maker, the studio is the signature.</p></div>
+      <div class="card"><h3>Alfar</h3><p>A potter's workshop. Raw material goes in and finished pieces come out. Suits the workshop feel of the project area.</p></div>
+      <div class="card"><h3>Falcata</h3><p>The curved Iberian sword. Strong for cutting, cropping and trimming, weaker for converting and generating.</p></div>
+      <div class="card"><h3>Greca</h3><p>The fret border on La Bicha's tunic. Fits repeated, batch work and gives the app a ready-made visual motif. A common word, so harder to own.</p></div>
+      <div class="card"><h3>Caetra</h3><p>The round Iberian shield and already the name of La Bicha's outfit. Keeps the family together, though the link to media is loose.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="risks">
+  <div class="wrap">
+    <h2>Risks to settle early</h2>
+    <div class="grid3">
+      <div class="card"><h3>Codec and library licences</h3><p>FFmpeg comes in LGPL and GPL builds, and the best H.264 and H.265 encoders are GPL. Some popular helpers are copyleft too (gifski is AGPL, libimagequant is GPL or paid). The choice depends on whether the app is open source, free or sold, and needs checking before the first public build.</p></div>
+      <div class="card"><h3>AI model terms and hardware</h3><p>Several upscaling models forbid commercial use, and results depend on GPU memory. The model manager should show the licence and fall back to tiles or CPU on small cards.</p></div>
+      <div class="card"><h3>Scope</h3><p>The workbench is larger than everything else combined. Shipping Quick Drop first gives a useful app early and tests the engine that the later layers rely on.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="questions">
+  <div class="wrap">
+    <h2>Open questions</h2>
+    <ol class="qlist col">
+      <li><div>Which name?<small>Tesela is the proposal. Any of the six, or a new direction.</small></div></li>
+      <li><div>Is Tauri 2 + Rust + Svelte acceptable?<small>React can replace Svelte if you prefer it. Electron is the fallback.</small></div></li>
+      <li><div>Which systems at first release?<small>Proposal: Windows first, macOS and Linux in phase 6. Phones are out of scope for now.</small></div></li>
+      <li><div>How will it be distributed: open source, free, or paid?<small>This decides the FFmpeg build and which libraries are allowed.</small></div></li>
+      <li><div>Which GPUs must local AI support?<small>NVIDIA only is simplest. AMD, Intel and Apple add work in phase 3.</small></div></li>
+      <li><div>Which cloud services first?<small>Name the two or three you already use.</small></div></li>
+      <li><div>Interface languages?<small>Proposal: Spanish and English from the start.</small></div></li>
+      <li><div>Can the app use La Bicha artwork?<small>If yes, share the files and where she should appear: empty states, loading, the app icon.</small></div></li>
+    </ol>
+  </div>
+</section>
+
+<footer><div class="wrap">Mediapp plan · prepared for Ekiar Studio · Murcia</div></footer>
+
+<script>
+(function(){
+  var d=document.getElementById('mt-dark'),l=document.getElementById('mt-light');
+  function set(t){
+    document.querySelectorAll('.mock').forEach(function(m){m.setAttribute('data-mt',t)});
+    d.setAttribute('aria-pressed',String(t==='dark'));l.setAttribute('aria-pressed',String(t==='light'));
+  }
+  d.addEventListener('click',function(){set('dark')});
+  l.addEventListener('click',function(){set('light')});
+})();
+</script>
+</body>
+</html>

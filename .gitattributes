@@ -1,0 +1,14 @@
+# Every text file uses LF in the repository and in working copies, on every
+# system, so hashes, generated files and the formatting check agree.
+* text=auto eol=lf
+
+# Windows batch files keep CRLF: cmd.exe misreads labels and long lines in
+# batch files with LF line endings.
+*.cmd text eol=crlf
+
+# Binary files.
+*.ico binary
+*.png binary
+
+# Fixtures that must keep Windows line endings (CRLF) for the spec check tests.
+scripts/fixtures/**/crlf/** -text

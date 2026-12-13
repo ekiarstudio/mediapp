@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediapp combined direction mockups</title>
+<meta name="claude:search" content="Two complete interface proposals for Mediapp, a desktop media conversion and AI workflow app. One is the recommended sidebar window with a floating drop pad and command search in the Ekiar look. The other combines a stable sidebar, a soft modern look and a node workflow editor with form and graph views. Nine mockups, a feature map, a comparison table and a verdict, with dark, light and accent switches.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: neutral page, one reading column (70ch), wide mockup frames (max 1140px) that scroll sideways when narrow */
+  --P-bg:#f4f4f6; --P-panel:#ffffff; --P-ink:#17181d; --P-mu:#5c6170; --P-line:#dcdde4; --P-acc:#4a35c9; --P-on:#ffffff;
+  --P-display:"Manrope",system-ui,sans-serif; --P-body:"Inter",system-ui,sans-serif; --P-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){color-scheme:dark;--P-bg:#111116;--P-panel:#1a1a22;--P-ink:#eeeef3;--P-mu:#a0a2b0;--P-line:#2c2d38;--P-acc:#b3a6ff;--P-on:#140f38}
+}
+:root[data-theme="dark"]{color-scheme:dark;--P-bg:#111116;--P-panel:#1a1a22;--P-ink:#eeeef3;--P-mu:#a0a2b0;--P-line:#2c2d38;--P-acc:#b3a6ff;--P-on:#140f38}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--P-bg);color:var(--P-ink);font:16px/1.6 var(--P-body)}
+a{color:var(--P-acc)}
+:focus-visible{outline:2px solid var(--P-acc);outline-offset:2px}
+h1,h2,h3{margin:0;font-family:var(--P-display);line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(1.9rem,4.6vw,2.8rem);font-weight:800;letter-spacing:-.02em}
+h2{font-size:1.65rem;font-weight:800;letter-spacing:-.01em}
+h3{font-size:1.02rem;font-weight:700}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.col{max-width:70ch}
+.stackp{display:flex;flex-direction:column;gap:12px}
+header .wrap{padding-top:44px;padding-bottom:30px;display:flex;flex-direction:column;gap:16px}
+.eyebrow{font:500 .76rem/1 var(--P-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--P-mu)}
+.lede{font-size:1.1rem;color:var(--P-mu)}
+.verdict{border:1px solid var(--P-line);border-left:4px solid var(--P-acc);background:var(--P-panel);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;max-width:80ch}
+.verdict ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px;font-size:.95rem}
+section{padding:40px 0;border-top:1px solid var(--P-line)}
+section>.wrap{display:flex;flex-direction:column;gap:20px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.bar .lab{font-size:.84rem;color:var(--P-mu)}
+.seg{display:inline-flex;border:1px solid var(--P-line);border-radius:8px;background:var(--P-panel);padding:3px;gap:2px}
+.seg button{font:500 .84rem/1 var(--P-body);border:0;background:transparent;color:var(--P-mu);padding:7px 12px;border-radius:6px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--P-acc);color:var(--P-on)}
+.parth{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:center}
+.parth .L{font:800 3rem/1 var(--P-display);color:var(--P-acc);grid-row:span 2}
+.parth p{color:var(--P-mu);max-width:76ch}
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+figcaption{color:var(--P-mu);font-size:.92rem;max-width:86ch}
+figcaption b{color:var(--P-ink)}
+.scroll{overflow-x:auto;border-radius:14px}
+.tblwrap{overflow-x:auto;border:1px solid var(--P-line);border-radius:10px;background:var(--P-panel)}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:.9rem}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--P-line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font:500 .72rem/1.2 var(--P-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--P-mu)}
+td:first-child{font-weight:600;white-space:nowrap}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.map>div{background:var(--P-panel);border:1px solid var(--P-line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.map h3{font:500 .72rem/1.2 var(--P-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--P-acc)}
+.map dl{margin:0;display:flex;flex-direction:column;gap:8px}
+.map dt{font-weight:600;font-size:.95rem}
+.map dd{margin:0;color:var(--P-mu);font-size:.88rem}
+footer{padding:26px 0 54px;border-top:1px solid var(--P-line);color:var(--P-mu);font-size:.86rem}
+
+/* ---------- shared mock parts ---------- */
+.mk{min-width:1120px;border-radius:14px;overflow:hidden;font-size:12.5px;line-height:1.4;position:relative}
+.mk *{min-width:0}
+.ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sp{flex:1}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:11.5px;overflow-wrap:anywhere}
+.stage{position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--sky)}
+.stage .sun{position:absolute;left:var(--sx);top:var(--sy);width:12%;aspect-ratio:1;border-radius:50%;background:var(--sunc);box-shadow:0 0 54px 18px var(--glow)}
+.stage .hill{position:absolute;inset:auto 0 0 0;height:48%;background:var(--hillc);clip-path:polygon(0 44%,14% 28%,30% 40%,46% 10%,58% 28%,76% 18%,100% 34%,100% 100%,0 100%)}
+.stage.warm{--sky:linear-gradient(180deg,#f6b46a 0%,#ef8a45 40%,#c9582a 62%,#3a2015 63%,#2f1a12 100%);--hillc:#3a2015;--sunc:#ffe2a8;--glow:#ffd38a88;--sx:62%;--sy:22%}
+.stage.cool{--sky:linear-gradient(180deg,#30356e 0%,#7d5a9e 40%,#e78f8a 62%,#1f2238 63%,#14162a 100%);--hillc:#161830;--sunc:#ffe1c2;--glow:#ffc9a688;--sx:24%;--sy:34%}
+.crop{position:absolute;top:0;bottom:0;left:34.2%;width:31.64%;border:1.5px solid #fff;box-shadow:0 0 0 2000px #000a;
+  background:linear-gradient(#fff5,#fff5) 33.3% 0/1px 100% no-repeat,linear-gradient(#fff5,#fff5) 66.6% 0/1px 100% no-repeat,linear-gradient(#fff5,#fff5) 0 33.3%/100% 1px no-repeat,linear-gradient(#fff5,#fff5) 0 66.6%/100% 1px no-repeat}
+.crop em{position:absolute;left:6px;top:6px;font:500 10.5px/1 "IBM Plex Mono",monospace;font-style:normal;color:#fff;background:#000a;padding:3px 5px;border-radius:4px}
+
+/* ================= R · recommendation, Ekiar skin ================= */
+.rk{font-family:"Inter",system-ui,sans-serif;color:var(--m-ink);border:1px solid var(--m-line)}
+.rk[data-mt="dark"]{--m-bg:#120e0c;--m-bg2:#1b1512;--m-panel:#211a16;--m-ink:#fbf2e8;--m-muted:#bfa998;--m-line:#3c2c21;--m-acc:#ff6718;--m-acc-ink:#ff9a5a;--m-hl:#ff671822;--m-ok:#6fcf97;--m-desk:linear-gradient(135deg,#2c1a10,#120e0c 55%,#3d1e0d);--m-sh:0 24px 60px -24px #000d}
+.rk[data-mt="light"]{--m-bg:#f3ebe1;--m-bg2:#eadfd2;--m-panel:#fffaf4;--m-ink:#2b1d19;--m-muted:#6b5446;--m-line:#e2cfbd;--m-acc:#ff6718;--m-acc-ink:#a33e0a;--m-hl:#ff671817;--m-ok:#2f7d4f;--m-desk:linear-gradient(135deg,#ecd6bd,#f3ebe1 55%,#f7c8a0);--m-sh:0 22px 50px -26px #5a2d1077}
+.rk .mu{color:var(--m-muted)}
+.rk .th{border-radius:6px;background:linear-gradient(165deg,#ffc27a,#e0662a 45%,#4a2014)}
+.rk .th.b{background:linear-gradient(140deg,#cbb89e,#8a745c 60%,#4c3d30)}
+.rk .th.c{background:linear-gradient(150deg,#b8c28a,#5f7a4a 60%,#26331f)}
+.rk .th.d{background:linear-gradient(170deg,#9fc7de,#e9c9a0 70%,#b77a3f)}
+.rk .th.e{background:linear-gradient(135deg,#e9a37a,#a8432a)}
+.rk .th.f{background:linear-gradient(160deg,#5a4770,#241a2b)}
+.r-win{display:grid;grid-template-columns:160px 1fr;grid-template-rows:38px 1fr;background:var(--m-bg)}
+.r-tb{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--m-bg2);border-bottom:1px solid var(--m-line)}
+.r-tb .mark{width:22px;height:22px;border-radius:6px;background:var(--m-acc);color:#1f0e06;display:grid;place-items:center}
+.r-tb b{font:600 13.5px/1 "Space Grotesk",sans-serif}
+.r-tb .crumb{color:var(--m-muted);font-size:12px}
+.r-find{display:flex;align-items:center;gap:8px;border:1px solid var(--m-line);background:var(--m-bg);border-radius:8px;padding:4px 10px;color:var(--m-muted);width:230px}
+.rk kbd{font:500 10px/1 "IBM Plex Mono",monospace;border:1px solid var(--m-line);border-radius:4px;padding:2px 5px;color:var(--m-muted);background:var(--m-bg2)}
+.r-rail{background:var(--m-bg2);border-right:1px solid var(--m-line);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.r-rail a{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;color:var(--m-muted)}
+.r-rail a.on{background:var(--m-hl);color:var(--m-ink);box-shadow:inset 2px 0 0 var(--m-acc)}
+.r-rail .sep{height:1px;background:var(--m-line);margin:8px 4px}
+.r-rail .foot{margin-top:auto;font-size:11px;color:var(--m-muted);padding:8px 9px;display:flex;align-items:center;gap:6px}
+.r-dot{width:7px;height:7px;border-radius:50%;background:var(--m-ok);flex:none}
+.r-main{padding:14px;display:grid;gap:12px;align-content:start}
+.r-cap{font:600 10px/1 "Space Grotesk",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--m-muted)}
+.r-pn{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.r-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--m-line);background:var(--m-panel);color:var(--m-ink);font:600 12px/1 "Space Grotesk",sans-serif;padding:8px 12px;border-radius:999px;white-space:nowrap}
+.r-btn.pri{background:var(--m-acc);border-color:var(--m-acc);color:#1f0e06}
+.r-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--m-line);background:var(--m-bg);padding:5px 9px;border-radius:8px;white-space:nowrap}
+.r-chip.on{border-color:var(--m-acc);background:var(--m-hl);color:var(--m-acc-ink);font-weight:600}
+.r-row{display:flex;align-items:center;gap:8px}
+.r-ref{display:inline-block;background:var(--m-hl);color:var(--m-acc-ink);border-radius:5px;padding:1px 6px;font-weight:600}
+.r-field{border:1px solid var(--m-line);background:var(--m-bg);border-radius:7px;padding:6px 9px}
+/* R1 */
+.r-scene{background:var(--m-desk);padding:26px;display:grid;grid-template-columns:1fr 270px;gap:26px;align-items:center}
+.r-scene .r-win{border:1px solid var(--m-line);border-radius:12px;overflow:hidden;box-shadow:var(--m-sh)}
+.r-dz{border:1.5px dashed var(--m-acc);border-radius:12px;background:var(--m-hl);padding:18px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.r-dz b{font:600 18px/1.2 "Space Grotesk",sans-serif}
+.r-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.r-tile{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.r-tile .t{display:flex;align-items:center;gap:7px;font:600 12.5px/1.2 "Space Grotesk",sans-serif}
+.r-tile .t .ic{color:var(--m-acc-ink)}
+.r-pad{background:var(--m-panel);border:1px solid var(--m-line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--m-sh)}
+.r-pad .h{display:flex;align-items:center;gap:8px;font:600 13px/1 "Space Grotesk",sans-serif}
+.r-pad .slot{border:1.5px dashed var(--m-acc);border-radius:10px;padding:12px;text-align:center;color:var(--m-acc-ink);background:var(--m-hl);font-weight:600}
+.r-g9{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.r-g9 div{aspect-ratio:1;border:1px solid var(--m-line);border-radius:10px;background:var(--m-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:600}
+.r-g9 .ic{width:18px;height:18px;color:var(--m-acc-ink)}
+/* R2 */
+.r2{grid-template-columns:168px 1fr 250px;gap:10px}
+.r-bin{display:flex;flex-direction:column;gap:8px}
+.r-bin .it{display:grid;grid-template-columns:54px 1fr;gap:8px;align-items:center;padding:4px;border-radius:8px}
+.r-bin .it.on{background:var(--m-hl)}
+.r-bin .th{height:34px}
+.r-bin .it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-strip{position:relative;height:32px;border-radius:6px;overflow:hidden;display:grid;grid-template-columns:repeat(10,1fr);gap:1px}
+.r-strip .th{border-radius:0}
+.r-strip .sel{position:absolute;top:0;bottom:0;left:12%;right:26%;border:2px solid var(--m-acc);border-radius:6px;box-shadow:0 0 0 2000px #0008}
+.r-op{display:flex;flex-direction:column;gap:8px;padding:9px 0;border-bottom:1px solid var(--m-line)}
+.r-op:last-of-type{border-bottom:0}
+.r-sw{width:28px;height:16px;border-radius:999px;background:var(--m-line);position:relative;flex:none}
+.r-sw::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--m-muted)}
+.r-sw.on{background:var(--m-acc)}.r-sw.on::after{left:auto;right:2px;background:#1f0e06}
+.r-dim{position:absolute;inset:38px 0 0 0;background:#000000a0}
+.rk[data-mt="light"] .r-dim{background:#3a251866}
+.r-pal{position:absolute;left:50%;top:86px;transform:translateX(-50%);width:540px;background:var(--m-panel);border:1px solid var(--m-acc);border-radius:14px;box-shadow:0 30px 80px -20px #000c;overflow:hidden}
+.r-pal .in{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--m-line);font:500 16px/1 "Space Grotesk",sans-serif}
+.r-pal .in i{width:2px;height:18px;background:var(--m-acc);display:block}
+.r-pal .gr{font:600 10px/1 "Space Grotesk",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--m-muted);padding:10px 16px 4px}
+.r-pal .it{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center;padding:8px 16px}
+.r-pal .it.on{background:var(--m-hl);box-shadow:inset 2px 0 0 var(--m-acc)}
+.r-pal .ft{display:flex;gap:14px;padding:9px 16px;border-top:1px solid var(--m-line);color:var(--m-muted);font-size:11.5px;align-items:center}
+/* R3 */
+.r5{grid-template-columns:184px 1fr 246px;padding:0;gap:0;align-content:stretch}
+.r-tree{border-right:1px solid var(--m-line);padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+.r-tree .n{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px;color:var(--m-muted)}
+.r-tree .n.l2{padding-left:22px}
+.r-tree .n.on{background:var(--m-hl);color:var(--m-ink)}
+.r-tree .n small{margin-left:auto;font-size:10.5px}
+.r-feed{padding:14px;display:flex;flex-direction:column;gap:12px}
+.r-run{background:var(--m-panel);border:1px solid var(--m-line);border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:9px}
+.r-run .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.r-outs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.r-outs .th{aspect-ratio:4/3}
+.r-clips{display:flex;flex-wrap:wrap;gap:6px}
+.r-clip{display:flex;align-items:center;gap:7px;border:1px solid var(--m-line);border-radius:8px;padding:4px 8px 4px 4px;background:var(--m-bg)}
+.r-clip .th{width:34px;height:22px;border-radius:4px}
+.r-cmd{border:1.5px solid var(--m-acc);border-radius:12px;background:var(--m-panel);padding:10px;display:flex;flex-direction:column;gap:9px}
+.r-insp{border-left:1px solid var(--m-line);padding:12px;display:flex;flex-direction:column;gap:11px}
+.r-refs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.r-refs .th{aspect-ratio:1}
+.r-quote{border-left:2px solid var(--m-acc);padding-left:8px;color:var(--m-muted);font-size:11.5px}
+
+/* ================= H · your mix, soft skin ================= */
+.hk{font-family:"Manrope",system-ui,sans-serif;color:var(--tx);background:var(--bg);border:1px solid var(--ln);display:grid;grid-template-columns:196px 1fr}
+.hk[data-ac="violet"][data-mt="light"]{--bg:#f5f4fc;--side:#eceaf8;--pn:#ffffff;--pn2:#f6f5fd;--ln:#e2e0f0;--tx:#1d1b2e;--mu:#625f7a;--ac:#6246ea;--act:#5a3fe0;--hl:#6246ea17;--on:#ffffff;--ok:#17845f;--dot:#d9d6ee;
+  --desk:linear-gradient(125deg,#cfd3ff,#f6d3e6 48%,#ffe2c4);--gl:#ffffffa6;--gln:#ffffffd0;--sh:0 24px 50px -24px #3b2f8055}
+.hk[data-ac="violet"][data-mt="dark"]{--bg:#151422;--side:#1a192a;--pn:#211f35;--pn2:#292741;--ln:#353252;--tx:#f3f1ff;--mu:#aeaac8;--ac:#a998ff;--act:#b9abff;--hl:#a998ff26;--on:#150f3a;--ok:#62d6a6;--dot:#2d2a47;
+  --desk:linear-gradient(125deg,#1a1840,#3a1c44 50%,#12303a);--gl:#1c1a2e99;--gln:#ffffff26;--sh:0 24px 50px -24px #000b}
+.hk[data-ac="ekiar"][data-mt="light"]{--bg:#f7f1e9;--side:#efe6da;--pn:#fffcf8;--pn2:#f8f0e5;--ln:#e7d8c7;--tx:#2b1d19;--mu:#6b5446;--ac:#ff6718;--act:#a33e0a;--hl:#ff671817;--on:#1f0e06;--ok:#2f7d4f;--dot:#e2d2bf;
+  --desk:linear-gradient(125deg,#f1d9bf,#f8eadb 50%,#ffc7a0);--gl:#fffaf4b0;--gln:#ffffffd0;--sh:0 24px 50px -24px #5a2d1066}
+.hk[data-ac="ekiar"][data-mt="dark"]{--bg:#14100d;--side:#1a1411;--pn:#221a16;--pn2:#2b211b;--ln:#43342a;--tx:#fbf2e8;--mu:#cdb9a9;--ac:#ff6718;--act:#ff9a5a;--hl:#ff671824;--on:#1f0e06;--ok:#6fcf97;--dot:#33271f;
+  --desk:linear-gradient(125deg,#2c1a10,#15100d 55%,#42200d);--gl:#221a16a6;--gln:#ffffff22;--sh:0 24px 50px -24px #000b}
+.hk .mu{color:var(--mu)}
+.hk .ph{background:linear-gradient(160deg,#ffb199,#c75c8a 50%,#3b2a6b)}
+.hk .ph.p2{background:linear-gradient(150deg,#a8d8a0,#3f8f6b 60%,#173f3a)}
+.hk .ph.p3{background:linear-gradient(140deg,#f1e2b8,#d2a35f 60%,#7d5a35)}
+.hk .ph.p4{background:linear-gradient(165deg,#a9d7f5,#4a8fd6 55%,#1d3f86)}
+.hk .ph.p5{background:linear-gradient(160deg,#5b5fa8,#22244d)}
+.hk .ph.p6{background:linear-gradient(135deg,#ffd27a,#ff7a59)}
+.hk kbd{font:700 10px/1 "Manrope",sans-serif;border:1px solid var(--ln);border-radius:6px;padding:2px 5px;color:var(--mu);background:var(--pn2)}
+.h-side{background:var(--side);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.h-logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:2px 8px 10px}
+.h-logo i{width:22px;height:22px;border-radius:8px;background:var(--ac);display:block}
+.h-find{display:flex;align-items:center;gap:8px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:7px 10px;color:var(--mu);margin-bottom:4px}
+.h-find kbd{margin-left:auto}
+.h-grp{font-weight:800;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);padding:10px 10px 4px;opacity:.85}
+.h-nav{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:12px;font-weight:600;color:var(--mu)}
+.h-nav.on{background:var(--pn);color:var(--tx);box-shadow:0 2px 8px -4px #0004}
+.h-nav.on .ic{color:var(--act)}
+.h-nav.sub{padding:5px 10px 5px 34px;font-weight:500;font-size:12px}
+.h-nav.sub.on{background:var(--hl);color:var(--act);box-shadow:none;font-weight:700}
+.h-nav em{margin-left:auto;font-style:normal;background:var(--ac);color:var(--on);border-radius:999px;font-size:10px;font-weight:800;padding:0 6px}
+.h-foot{margin-top:auto;display:flex;flex-direction:column;gap:2px;padding-top:10px}
+.h-main{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.h-hd{display:flex;align-items:center;gap:10px}
+.h-hd h4{margin:0;font:800 17px/1.2 "Manrope",sans-serif}
+.h-btn{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:8px 14px;font-weight:700;background:var(--pn);border:1px solid var(--ln);white-space:nowrap}
+.h-btn.pri{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.h-card{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.h-tabs{display:inline-flex;background:var(--hl);border-radius:999px;padding:3px}
+.h-tabs i{font-style:normal;padding:6px 14px;border-radius:999px;font-weight:700;color:var(--mu)}
+.h-tabs i.on{background:var(--pn);color:var(--tx);box-shadow:0 2px 6px -3px #0004}
+.h-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;background:var(--pn2);border:1px solid var(--ln);font-weight:600;font-size:11.5px;white-space:nowrap}
+.h-chip.on{background:var(--hl);border-color:transparent;color:var(--act)}
+.h-av{display:inline-flex;align-items:center;gap:6px;background:var(--hl);border-radius:999px;padding:3px 10px 3px 3px;font-weight:700;font-size:11.5px;white-space:nowrap}
+.h-av div{width:22px;height:22px;border-radius:50%}
+.h-cap{font-weight:800;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.h-row{display:flex;align-items:center;gap:8px}
+.h-in{border:1px solid var(--ln);background:var(--pn2);border-radius:10px;padding:6px 10px}
+.h-sl{position:relative;flex:1;height:4px;border-radius:2px;background:var(--ln)}
+.h-sl i{position:absolute;left:0;top:0;bottom:0;background:var(--ac);border-radius:2px}
+.h-sl b{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--pn);border:3px solid var(--ac)}
+.h-sw{width:30px;height:17px;border-radius:999px;background:var(--ln);position:relative;flex:none}
+.h-sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--pn)}
+.h-sw.on{background:var(--ac)}.h-sw.on::after{left:auto;right:2px}
+/* H1 */
+.h1{display:grid;grid-template-columns:1fr 250px;gap:14px}
+.h-dz{border:2px dashed var(--ac);background:var(--hl);border-radius:20px;padding:20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px}
+.h-dz b{font:800 18px/1.2 "Manrope",sans-serif}
+.h-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.h-tile{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:7px}
+.h-tile .top{display:flex;align-items:center;justify-content:space-between}
+.h-tile .ico{width:34px;height:34px;border-radius:12px;background:var(--hl);color:var(--act);display:grid;place-items:center}
+.h-tile .ico .ic{width:17px;height:17px}
+.h-tile b{font-weight:700}
+.h-tile .tag{font-size:10.5px;color:var(--mu);font-weight:700}
+.h-tile.new{border-style:dashed;background:transparent;align-items:center;justify-content:center;color:var(--mu);font-weight:700}
+.h-job{display:flex;flex-direction:column;gap:4px;padding-bottom:9px;border-bottom:1px solid var(--ln)}
+.h-job:last-of-type{border-bottom:0;padding-bottom:0}
+.h-pb{height:5px;border-radius:3px;background:var(--ln);overflow:hidden}
+.h-pb i{display:block;height:100%;background:var(--ac);border-radius:3px}
+/* H2 */
+.hk.scene{grid-template-columns:repeat(3,1fr);gap:26px;padding:26px 30px;background:var(--desk);align-items:start}
+.h-colm{display:flex;flex-direction:column;gap:10px;align-items:center}
+.h-colm>span{font-weight:700;opacity:.85}
+.h-pad{width:292px;border-radius:24px;background:var(--gl);border:1px solid var(--gln);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--sh);position:relative}
+.h-pad .hh{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px}
+.h-pad .hh i{width:20px;height:20px;border-radius:7px;background:var(--ac);display:block}
+.h-pad .hh .ic{color:var(--mu)}
+.h-slot{border:2px dashed var(--ac);border-radius:16px;padding:13px;text-align:center;font-weight:700;color:var(--act);background:var(--hl)}
+.h-g9{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.h-rt{background:var(--pn);border:1px solid var(--gln);border-radius:16px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:11.5px}
+.h-rt .ic{width:20px;height:20px;color:var(--act)}
+.h-rt.dim{opacity:.35}
+.h-rt.hot{background:var(--ac);color:var(--on);transform:scale(1.07);box-shadow:0 10px 24px -8px var(--ac)}
+.h-rt.hot .ic{color:var(--on)}
+.h-ghost{position:absolute;left:-40px;top:190px;display:flex;align-items:center;gap:7px;background:var(--pn);border:1px solid var(--gln);border-radius:12px;padding:7px 11px;font-weight:700;box-shadow:var(--sh);transform:rotate(-4deg)}
+.h-ghost div{width:30px;height:20px;border-radius:5px}
+.h-qr{display:grid;grid-template-columns:16px 1fr auto;gap:9px;align-items:center;padding:7px 9px;border-radius:12px}
+.h-qr.on{background:var(--hl);color:var(--act);font-weight:700}
+/* H3 */
+.h3{display:grid;grid-template-columns:1fr 272px;gap:14px}
+.h3 .stage{border-radius:12px}
+.h-strip{position:relative;height:34px;border-radius:10px;overflow:hidden;display:grid;grid-template-columns:repeat(10,1fr);gap:1px}
+.h-strip .sel{position:absolute;top:0;bottom:0;left:12%;right:26%;border:2px solid var(--ac);border-radius:10px;box-shadow:0 0 0 2000px #0008}
+.h-step{border:1px solid var(--ln);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:9px;background:var(--pn2)}
+.h-step.open{background:var(--pn);border-color:var(--ac)}
+.h-num{width:20px;height:20px;border-radius:50%;background:var(--hl);color:var(--act);font-weight:800;font-size:11px;display:grid;place-items:center;flex:none}
+.h-rat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.h-rat span{border:1px solid var(--ln);border-radius:10px;padding:6px 2px;text-align:center;font-weight:700;font-size:11px;background:var(--pn2)}
+.h-rat span.on{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.h-xy{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.h-xy label{display:flex;align-items:center;gap:6px;color:var(--mu);font-weight:700}
+.h-xy .h-in{flex:1;color:var(--tx);padding:4px 8px}
+/* H4 */
+.h4{display:grid;grid-template-columns:1fr 244px;gap:14px}
+.h-wall{position:relative;padding-bottom:92px}
+.h-gal{columns:3;column-gap:10px}
+.h-gi{break-inside:avoid;margin-bottom:10px;border-radius:16px;position:relative;overflow:hidden}
+.h-gi em{position:absolute;left:8px;bottom:8px;font-style:normal;font-weight:800;font-size:10.5px;background:#0009;color:#fff;padding:3px 8px;border-radius:999px}
+.h-gi.sel{outline:3px solid var(--ac);outline-offset:-3px}
+.h-prompt{position:absolute;left:10px;right:10px;bottom:0;border-radius:20px;padding:10px 10px 10px 14px;display:flex;flex-direction:column;gap:8px;background:var(--pn);border:1px solid var(--ln);box-shadow:var(--sh)}
+.h-go{width:36px;height:36px;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center;flex:none}
+.h-line{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px}
+.h-line dt{color:var(--mu)}.h-line dd{margin:0;font-weight:600}
+/* H5 */
+.h5{display:grid;grid-template-columns:1fr 250px;gap:14px}
+.h-cv{position:relative;height:404px;border-radius:18px;border:1px solid var(--ln);overflow:hidden;background:radial-gradient(var(--dot) 1.2px,transparent 1.3px) 0 0/20px 20px,var(--pn2)}
+.h-cv svg.w{position:absolute;left:0;top:0;width:100%;height:100%}
+.h-cv svg.w path{fill:none;stroke:var(--mu);stroke-width:2;opacity:.55}
+.nd{position:absolute;background:var(--pn);border:1px solid var(--ln);border-radius:14px;box-shadow:0 8px 20px -12px #0006;font-size:11.5px}
+.nd .h{height:32px;display:flex;align-items:center;gap:6px;padding:0 9px;font-weight:800;border-bottom:1px solid var(--ln);white-space:nowrap}
+.nd .h::before{content:"";width:8px;height:8px;border-radius:3px;background:var(--c);flex:none}
+.nd .b{padding:7px 9px 9px;display:flex;flex-direction:column;gap:5px}
+.nd .pi,.nd .po{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--pn);border:2px solid var(--c);top:11px}
+.nd .pi{left:-6px}.nd .po{right:-6px}
+.nd .rw{height:22px;display:flex;align-items:center;gap:6px}
+.nd .mini{display:flex;gap:4px}
+.nd .mini div{width:26px;height:26px;border-radius:7px}
+.nd .inp{font-size:9.5px;font-weight:800;color:var(--act);background:var(--hl);border-radius:999px;padding:1px 6px;margin-left:auto}
+.cin{--c:#3b82f6}.cref{--c:#8b5cf6}.cai{--c:#ef4f7b}.cout{--c:#64748b}
+.h-g4{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.h-g4 div{height:34px;border-radius:7px}
+.h-fl{position:absolute;background:var(--pn);border:1px solid var(--ln);border-radius:999px;box-shadow:0 8px 20px -12px #0006;display:flex;align-items:center;gap:10px;padding:6px 12px;font-weight:700;font-size:11.5px}
+.h-fl i{width:8px;height:8px;border-radius:3px;background:var(--c);display:inline-block;margin-right:4px}
+.h-slotr{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:center;border:1px solid var(--ln);border-radius:12px;padding:4px;background:var(--pn2)}
+.h-slotr div{width:30px;height:30px;border-radius:9px}
+.h-slotr small{display:block;color:var(--mu);font-size:10.5px}
+/* H6 */
+.h-lib{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.h-sc{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.h-sc .r3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.h-sc .r3 div{aspect-ratio:1;border-radius:10px}
+.h-sc p{font-size:11.5px;color:var(--mu)}
+.h-sc.new{border-style:dashed;background:transparent;align-items:center;justify-content:center;color:var(--mu);font-weight:700;min-height:120px}
+
+@media (max-width:560px){.parth .L{font-size:2.3rem}}
+@media (prefers-reduced-motion:no-preference){.seg button{transition:background-color .15s}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bicha" viewBox="0 0 24 24"><path d="M4 3c0 5 2 7 5 8M20 3c0 5-2 7-5 8"/><circle cx="12" cy="15" r="6"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM11 4h4v16h-4zM17 6l3 13"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-engine" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1116 0M12 17l4-7"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2 6.5 6.5 2.5-6.5 2.5-2 6.5-2-6.5L3.5 12 10 9.5z"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></symbol>
+  <symbol id="i-pal" viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16c1.6 0 2-1 2-2s-.5-2 1-2h2a3 3 0 003-3c0-4.5-3.6-9-8-9z"/></symbol>
+  <symbol id="i-scis" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></symbol>
+  <symbol id="i-exp" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><path d="M3 5h7v5H3zM14 14h7v5h-7zM10 7.5h3.5v9H14"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM10 7h4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+</svg>
+
+<header>
+  <div class="wrap">
+    <span class="eyebrow">Mediapp · combined direction · 13 Dec 2026</span>
+    <h1>Mediapp combined direction mockups</h1>
+    <p class="lede col">Two complete designs side by side. Part 1 is what I recommended last time, drawn out. Part 2 is your mix: the stable organisation of the Ekiar proposal, the clear modern look of the Pad, and the node editor from Canvas as a feature for workflows.</p>
+    <div class="verdict">
+      <h3>Short answer: build your mix</h3>
+      <p>Having drawn both, your mix is the stronger product. It already contains the parts of my recommendation that matter (sidebar, floating pad, command search) and gives workflows a proper home. Three decisions make it work:</p>
+      <ul>
+        <li><strong>Every workflow has two views, Form and Graph.</strong> People use the form. The node graph is there when you want to build or change one.</li>
+        <li><strong>A recipe is a small workflow.</strong> One concept at three depths: quick action, recipe, workflow. Quick actions never show a node.</li>
+        <li><strong>The graph editor arrives after Quick Drop and projects</strong>, on top of an existing node-graph library, so it does not delay the first release.</li>
+      </ul>
+    </div>
+    <p style="font-size:.9rem;color:var(--P-mu)">Earlier pages: <a href="https://claude.ai/artifact/FQ5au3rn6bgLPyTxWRdHH1">plan and Ekiar mockups</a> · <a href="https://claude.ai/artifact/7twd7znkCdooXnjjYd3SKz">four alternative directions</a></p>
+    <div class="bar">
+      <span class="lab">Theme</span>
+      <div class="seg" role="group" aria-label="Mockup theme" id="seg-theme">
+        <button type="button" data-t="home" aria-pressed="true">As designed</button>
+        <button type="button" data-t="dark" aria-pressed="false">All dark</button>
+        <button type="button" data-t="light" aria-pressed="false">All light</button>
+      </div>
+      <span class="lab">Accent for part 2</span>
+      <div class="seg" role="group" aria-label="Accent for part 2" id="seg-accent">
+        <button type="button" data-a="violet" aria-pressed="true">Pad violet</button>
+        <button type="button" data-a="ekiar" aria-pressed="false">Ekiar orange</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ======================= PART 1 ======================= -->
+<section id="recommendation">
+  <div class="wrap">
+    <div class="parth"><span class="L">1</span><h2>My recommendation, as stated</h2><p>The Ekiar sidebar window as the main app, the floating pad for drop and go, a command search on Ctrl+K, and docked panels for editing. No node editor in this version; AI work happens in a feed of runs.</p></div>
+
+    <figure>
+      <div class="scroll"><div class="mk rk r-scene" data-home="dark" data-mt="dark">
+        <div class="r-win">
+          <div class="r-tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Mediapp</b><span class="sp"></span><span class="r-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<span class="sp"></span><kbd>Ctrl K</kbd></span><span class="sp"></span><span class="r-btn" style="padding:6px 10px"><svg class="ic"><use href="#i-pad"/></svg>Pad</span></div>
+          <div class="r-rail">
+            <a class="on"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+            <a><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+            <a><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+            <a><svg class="ic"><use href="#i-lib"/></svg>Library</a>
+            <div class="sep"></div>
+            <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+            <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+            <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+            <div class="foot"><span class="r-dot"></span>ComfyUI connected</div>
+          </div>
+          <div class="r-main">
+            <div class="r-dz"><svg class="ic" style="width:24px;height:24px;color:var(--m-acc-ink)"><use href="#i-drop"/></svg><b>Drop files or folders here</b><span class="mu">Results are saved next to the original.</span></div>
+            <span class="r-cap">Recipes · drop on a tile to run it</span>
+            <div class="r-tiles">
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-img"/></svg>Image to WebP</span><span class="mono mu">name.webp</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-film"/></svg>Video to MP4</span><span class="mono mu">name.mp4</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-speed"/></svg>Speed 2×</span><span class="mono mu">name_speed_2x.mp4</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-mute"/></svg>Mute</span><span class="mono mu">name_muted.mp4</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-crop"/></svg>Crop 9:16</span><span class="mono mu">name_crop.mp4</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-swap"/></svg>Video to GIF</span><span class="mono mu">name.gif</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-spark"/></svg>Upscale 2×</span><span class="mono mu">name_2x.png</span></div>
+              <div class="r-tile"><span class="t"><svg class="ic"><use href="#i-pal"/></svg>8 colors</span><span class="mono mu">name_8colors.png</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="r-pad">
+          <div class="h"><span class="r-tb" style="all:unset"><span class="mark" style="width:20px;height:20px;border-radius:6px;background:var(--m-acc);color:#1f0e06;display:grid;place-items:center"><svg class="ic" style="width:13px;height:13px"><use href="#i-bicha"/></svg></span></span>Mediapp<span class="sp"></span><svg class="ic mu"><use href="#i-pin"/></svg><svg class="ic mu"><use href="#i-exp"/></svg></div>
+          <div class="slot">Drop anything</div>
+          <div class="r-g9">
+            <div><svg class="ic"><use href="#i-img"/></svg>WebP</div><div><svg class="ic"><use href="#i-img"/></svg>PNG</div><div><svg class="ic"><use href="#i-film"/></svg>MP4</div>
+            <div><svg class="ic"><use href="#i-speed"/></svg>Speed 2×</div><div><svg class="ic"><use href="#i-mute"/></svg>Mute</div><div><svg class="ic"><use href="#i-crop"/></svg>Crop 9:16</div>
+            <div><svg class="ic"><use href="#i-swap"/></svg>GIF</div><div><svg class="ic"><use href="#i-spark"/></svg>Upscale</div><div><svg class="ic"><use href="#i-dots"/></svg>More</div>
+          </div>
+          <span class="r-row mu" style="font-size:11.5px"><svg class="ic" style="color:var(--m-ok)"><use href="#i-check"/></svg>Last: cartel_feria.webp</span>
+        </div>
+      </div></div>
+      <figcaption><b>1.1 · Main window and floating pad.</b> The window is the first proposal with a search field added. The pad is the same recipe grid in a small always-on-top window, so most conversions never need the main window.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk rk r-win" data-home="dark" data-mt="dark">
+        <div class="r-tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Mediapp</b><span class="crumb">Tools / Edit / paseo_murcia.mov</span><span class="sp"></span><span class="r-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<span class="sp"></span><kbd>Ctrl K</kbd></span></div>
+        <div class="r-rail">
+          <a><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a class="on"><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <a><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+          <a><svg class="ic"><use href="#i-lib"/></svg>Library</a>
+          <div class="sep"></div>
+          <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+          <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+          <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+        </div>
+        <div class="r-main r2">
+          <div class="r-pn r-bin">
+            <span class="r-cap">Media</span>
+            <div class="it on"><div class="th"></div><span class="mono">paseo_murcia.mov</span></div>
+            <div class="it"><div class="th d"></div><span class="mono mu">oppidum_01.mp4</span></div>
+            <div class="it"><div class="th b"></div><span class="mono mu">entrevista.mp4</span></div>
+            <div class="it"><div class="th e"></div><span class="mono mu">cartel_feria.png</span></div>
+            <div class="it"><div class="th c"></div><span class="mono mu">plaza_01.png</span></div>
+          </div>
+          <div class="r-pn">
+            <div class="stage warm" style="border-radius:8px"><div class="sun"></div><div class="hill"></div><div class="crop"><em>608 × 1080</em></div></div>
+            <div class="r-strip"><div class="th"></div><div class="th"></div><div class="th e"></div><div class="th"></div><div class="th e"></div><div class="th"></div><div class="th b"></div><div class="th b"></div><div class="th f"></div><div class="th f"></div><div class="sel"></div></div>
+          </div>
+          <div class="r-pn" style="gap:0">
+            <span class="r-cap" style="padding-bottom:6px">Operations</span>
+            <div class="r-op"><span class="r-row"><span class="r-sw on"></span><b>Format</b><span class="sp"></span><span class="mu">MP4 · H.264</span></span></div>
+            <div class="r-op"><span class="r-row"><span class="r-sw on"></span><b>Speed</b><span class="sp"></span><span class="mono">2.00×</span></span></div>
+            <div class="r-op"><span class="r-row"><span class="r-sw on"></span><b>Audio</b><span class="sp"></span><span class="mu">Muted</span></span></div>
+            <div class="r-op"><span class="r-row"><span class="r-sw on"></span><b>Crop</b><span class="sp"></span><span class="mono">9:16</span></span>
+              <span class="r-row" style="flex-wrap:wrap;gap:5px"><span class="r-chip">Free</span><span class="r-chip">1:1</span><span class="r-chip">4:5</span><span class="r-chip on">9:16</span><span class="r-chip">16:9</span></span></div>
+            <div class="r-op"><span class="r-row"><span class="r-sw"></span><span class="mu">Upscale</span></span></div>
+            <span class="r-field mono" style="margin:8px 0">paseo_murcia_speed_2x_muted_crop.mp4</span>
+            <span class="r-btn pri" style="justify-content:center"><svg class="ic"><use href="#i-play"/></svg>Render</span>
+          </div>
+        </div>
+        <div class="r-dim"></div>
+        <div class="r-pal">
+          <div class="in"><svg class="ic" style="color:var(--m-acc-ink)"><use href="#i-search"/></svg>upsc<i></i></div>
+          <div class="gr">Actions</div>
+          <div class="it on"><svg class="ic"><use href="#i-spark"/></svg><span><b>Upscale 2×</b> <span class="mu">· add to this file's operations</span></span><kbd>Enter</kbd></div>
+          <div class="it"><svg class="ic"><use href="#i-spark"/></svg><span>Upscale 4×</span><span></span></div>
+          <div class="gr">Go to</div>
+          <div class="it"><svg class="ic"><use href="#i-tools"/></svg><span>Tools / Upscale</span><span></span></div>
+          <div class="it"><svg class="ic"><use href="#i-engine"/></svg><span>Engines / Upscale models</span><span></span></div>
+          <div class="gr">In projects</div>
+          <div class="it"><svg class="ic"><use href="#i-img"/></svg><span>plaza_01_2x.png <span class="mu">· Feria de Murcia 2027</span></span><span></span></div>
+          <div class="ft"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></div>
+        </div>
+      </div></div>
+      <figcaption><b>1.2 · Docked editor with the command search open.</b> Behind the search: media on the left, viewer in the middle, a stack of operations on the right. The search finds actions, screens and files from anywhere.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk rk r-win" data-home="dark" data-mt="dark">
+        <div class="r-tb"><span class="mark"><svg class="ic"><use href="#i-bicha"/></svg></span><b>Mediapp</b><span class="crumb">Projects / Feria de Murcia 2027</span><span class="sp"></span><span class="r-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<span class="sp"></span><kbd>Ctrl K</kbd></span></div>
+        <div class="r-rail">
+          <a><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</a>
+          <a><svg class="ic"><use href="#i-tools"/></svg>Tools</a>
+          <a class="on"><svg class="ic"><use href="#i-folder"/></svg>Projects</a>
+          <a><svg class="ic"><use href="#i-lib"/></svg>Library</a>
+          <div class="sep"></div>
+          <a><svg class="ic"><use href="#i-queue"/></svg>Queue</a>
+          <a><svg class="ic"><use href="#i-engine"/></svg>Engines</a>
+          <a><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+          <div class="foot"><span class="r-dot"></span>ComfyUI · RTX 4070</div>
+        </div>
+        <div class="r-main r5">
+          <div class="r-tree">
+            <span class="r-cap" style="padding:2px 6px 6px">Feria de Murcia 2027</span>
+            <span class="n"><svg class="ic"><use href="#i-folder"/></svg>Inputs<small>14</small></span>
+            <span class="n l2 on"><svg class="ic"><use href="#i-img"/></svg>plaza_01.png</span>
+            <span class="n l2"><svg class="ic"><use href="#i-img"/></svg>plaza_02.png</span>
+            <span class="n l2"><svg class="ic"><use href="#i-film"/></svg>entrevista.mp4</span>
+            <span class="n"><svg class="ic"><use href="#i-folder"/></svg>Outputs<small>38</small></span>
+            <span class="n"><svg class="ic"><use href="#i-pal"/></svg>Styles<small>3</small></span>
+            <span class="n"><svg class="ic"><use href="#i-bicha"/></svg>Characters<small>2</small></span>
+          </div>
+          <div class="r-feed">
+            <div class="r-run">
+              <div class="hd"><span><b>Auto-cuts</b> from <span class="r-ref">@entrevista.mp4</span></span><span class="mu" style="font-size:11px">Local · scene + silence detection · 0:48</span></div>
+              <div class="r-clips"><span class="r-clip"><span class="th b"></span>Clip 1 · 0:14</span><span class="r-clip"><span class="th b"></span>Clip 2 · 0:31</span><span class="r-clip"><span class="th d"></span>Clip 3 · 0:09</span><span class="r-clip"><span class="th d"></span>Clip 4 · 0:22</span></div>
+            </div>
+            <div class="r-run">
+              <div class="hd"><span><b>Restyle image</b> <span class="r-ref">@plaza_01.png</span> with <span class="r-ref">@Fresco íbero</span> and <span class="r-ref">@La Bicha</span></span><span class="mu" style="font-size:11px">ComfyUI · 4 outputs · 1:12</span></div>
+              <div class="r-outs"><div class="th"></div><div class="th e"></div><div class="th d"></div><div class="th c"></div></div>
+              <div class="r-row"><span class="r-btn">Run again</span><span class="r-btn">Change settings</span><span class="r-btn"><svg class="ic"><use href="#i-spark"/></svg>Upscale selected</span></div>
+            </div>
+            <div class="r-cmd">
+              <div class="r-row"><span class="r-chip on"><svg class="ic"><use href="#i-spark"/></svg>Restyle image ▾</span><span class="r-chip"><svg class="ic"><use href="#i-engine"/></svg>ComfyUI (local) ▾</span><span class="r-chip">4 variations ▾</span></div>
+              <div style="line-height:1.9"><span class="r-ref">@plaza_02.png</span> at dusk, lanterns lit, in <span class="r-ref">@Fresco íbero</span> with <span class="r-ref">@La Bicha</span> in the foreground</div>
+              <div class="r-row"><span class="mu">Type @ to reference an asset, style or character</span><span class="sp"></span><span class="r-btn pri"><svg class="ic"><use href="#i-play"/></svg>Run</span></div>
+            </div>
+          </div>
+          <div class="r-insp">
+            <span class="r-cap">Style</span>
+            <b style="font:600 14px/1.2 'Space Grotesk',sans-serif">Fresco íbero</b>
+            <div class="r-refs"><div class="th e"></div><div class="th b"></div><div class="th"></div></div>
+            <p class="r-quote">Flat ochre and terracotta pigments, bold dark outlines, concentric circle and zigzag borders.</p>
+            <span class="r-cap" style="margin-top:6px">Character</span>
+            <b style="font:600 14px/1.2 'Space Grotesk',sans-serif">La Bicha</b>
+            <div class="r-refs"><div class="th d"></div><div class="th e"></div><div class="th f"></div></div>
+            <p class="r-quote">Red-haired girl with small bull horns, hooded Iberian tunic with fret trim.</p>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>1.3 · Project as a feed of runs.</b> Unchanged from the first proposal. A workflow is chosen from a menu and filled in from the command bar; you cannot see or edit how it is wired.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ======================= PART 2 ======================= -->
+<section id="mix">
+  <div class="wrap">
+    <div class="parth"><span class="L">2</span><h2>Your mix, developed</h2><p>The same stable sidebar, now grouped by what you are doing: make, organise, automate. The Pad's clear surfaces and large targets everywhere. Workflows get their own section with a node editor, and every workflow also has a plain form, so nothing that is simple today becomes harder.</p></div>
+
+    <figure>
+      <div class="scroll"><div class="mk hk" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-side">
+          <div class="h-logo"><i></i>Mediapp</div>
+          <div class="h-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<kbd>Ctrl K</kbd></div>
+          <div class="h-grp">Make</div>
+          <div class="h-nav on"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-tools"/></svg>Tools</div>
+          <div class="h-grp">Organise</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-folder"/></svg>Projects</div>
+          <div class="h-nav sub">Feria 2027</div>
+          <div class="h-nav sub">Pegboard promo</div>
+          <div class="h-nav sub">Scratch</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-lib"/></svg>Library</div>
+          <div class="h-grp">Automate</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-flow"/></svg>Workflows</div>
+          <div class="h-foot">
+            <div class="h-nav"><svg class="ic"><use href="#i-queue"/></svg>Queue<em>1</em></div>
+            <div class="h-nav"><svg class="ic"><use href="#i-engine"/></svg>Engines</div>
+            <div class="h-nav"><svg class="ic"><use href="#i-gear"/></svg>Settings</div>
+          </div>
+        </div>
+        <div class="h-main">
+          <div class="h-hd"><h4>Quick Drop</h4><span class="sp"></span><span class="h-btn"><svg class="ic"><use href="#i-pad"/></svg>Shrink to pad</span></div>
+          <div class="h1">
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="h-dz"><svg class="ic" style="width:26px;height:26px;color:var(--act)"><use href="#i-drop"/></svg><b>Drop files or folders</b><span class="mu">Pick an action after dropping, or drop straight on a recipe. Results are saved next to the original.</span></div>
+              <div class="h-row"><span class="h-cap">Your recipes</span><span class="sp"></span><span class="h-chip on">All</span><span class="h-chip">Video</span><span class="h-chip">Image</span><span class="h-chip">AI</span></div>
+              <div class="h-tiles">
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-img"/></svg></span><span class="tag">1 step</span></span><b>Image to WebP</b><span class="mono mu">name.webp</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-film"/></svg></span><span class="tag">1 step</span></span><b>Video to MP4</b><span class="mono mu">name.mp4</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-speed"/></svg></span><span class="tag">2 steps</span></span><b>Speed 2× + mute</b><span class="mono mu">name_speed_2x_muted.mp4</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-crop"/></svg></span><span class="tag">1 step</span></span><b>Crop 9:16</b><span class="mono mu">name_crop.mp4</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-swap"/></svg></span><span class="tag">1 step</span></span><b>Video to GIF</b><span class="mono mu">name.gif</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-spark"/></svg></span><span class="tag">1 step</span></span><b>Upscale 2×</b><span class="mono mu">name_2x.png</span></div>
+                <div class="h-tile"><span class="top"><span class="ico"><svg class="ic"><use href="#i-flow"/></svg></span><span class="tag">Workflow</span></span><b>Restyle + upscale</b><span class="mu">Opens its form</span></div>
+                <div class="h-tile new"><span class="h-row"><svg class="ic"><use href="#i-plus"/></svg>New recipe</span></div>
+              </div>
+            </div>
+            <div class="h-card">
+              <div class="h-row"><b style="font-size:14px;font-weight:800">Queue</b><span class="sp"></span><span class="mu">1 running</span></div>
+              <div class="h-job"><span class="mono">paseo_murcia.mov → paseo_murcia.mp4</span><div class="h-pb"><i style="width:62%"></i></div><span class="mu">62% · 0:18 left</span></div>
+              <div class="h-job"><span class="mono">bicha_giro_muted.mp4</span><span style="color:var(--ok);font-weight:700">Done · 2.1 s</span></div>
+              <div class="h-job"><span class="mono">cartel_feria.webp</span><span style="color:var(--ok);font-weight:700">Done · 3.4 MB → 1.1 MB</span></div>
+              <div class="h-job"><span class="mono">oppidum_01.gif</span><span style="color:var(--ok);font-weight:700">Done · 480 px · 15 fps</span></div>
+              <span class="h-btn" style="align-self:flex-start"><svg class="ic"><use href="#i-folder"/></svg>Show in folder</span>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>2.1 · Home.</b> The sidebar never changes: Make, Organise, Automate, with pinned projects one click away. Recipes say how many steps they have. A workflow can sit among them as a tile, and dropping on it opens its form.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk hk scene" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-colm">
+          <div class="h-pad">
+            <div class="hh"><i></i>Mediapp<span class="sp"></span><svg class="ic"><use href="#i-pin"/></svg><svg class="ic"><use href="#i-exp"/></svg></div>
+            <div class="h-slot">Drop anything</div>
+            <div class="h-g9">
+              <div class="h-rt"><svg class="ic"><use href="#i-img"/></svg>WebP</div><div class="h-rt"><svg class="ic"><use href="#i-film"/></svg>MP4</div><div class="h-rt"><svg class="ic"><use href="#i-speed"/></svg>Speed 2×</div>
+              <div class="h-rt"><svg class="ic"><use href="#i-mute"/></svg>Mute</div><div class="h-rt"><svg class="ic"><use href="#i-crop"/></svg>Crop 9:16</div><div class="h-rt"><svg class="ic"><use href="#i-swap"/></svg>GIF</div>
+              <div class="h-rt"><svg class="ic"><use href="#i-spark"/></svg>Upscale</div><div class="h-rt"><svg class="ic"><use href="#i-flow"/></svg>Restyle</div><div class="h-rt"><svg class="ic"><use href="#i-dots"/></svg>More</div>
+            </div>
+            <span class="h-row mu" style="font-size:11.5px"><svg class="ic" style="color:var(--ok)"><use href="#i-check"/></svg>Last: cartel_feria.webp</span>
+          </div>
+          <span>Pad, pinned on top</span>
+        </div>
+        <div class="h-colm">
+          <div class="h-pad">
+            <div class="hh"><i></i>Release on a recipe<span class="sp"></span><svg class="ic"><use href="#i-pin"/></svg></div>
+            <div class="h-slot" style="opacity:.55">or here to choose later</div>
+            <div class="h-g9">
+              <div class="h-rt dim"><svg class="ic"><use href="#i-img"/></svg>WebP</div><div class="h-rt"><svg class="ic"><use href="#i-film"/></svg>MP4</div><div class="h-rt"><svg class="ic"><use href="#i-speed"/></svg>Speed 2×</div>
+              <div class="h-rt"><svg class="ic"><use href="#i-mute"/></svg>Mute</div><div class="h-rt hot"><svg class="ic"><use href="#i-crop"/></svg>Crop 9:16</div><div class="h-rt"><svg class="ic"><use href="#i-swap"/></svg>GIF</div>
+              <div class="h-rt"><svg class="ic"><use href="#i-spark"/></svg>Upscale</div><div class="h-rt dim"><svg class="ic"><use href="#i-flow"/></svg>Restyle</div><div class="h-rt"><svg class="ic"><use href="#i-dots"/></svg>More</div>
+            </div>
+            <span class="h-row mu" style="font-size:11.5px">Saves as&nbsp;<span class="mono" style="color:var(--tx)">paseo_murcia_crop.mov</span></span>
+            <div class="h-ghost"><div class="ph p5"></div>paseo_murcia.mov</div>
+          </div>
+          <span>While dragging a video</span>
+        </div>
+        <div class="h-colm">
+          <div class="h-pad">
+            <div class="h-find" style="margin:0;border-color:var(--ac)"><svg class="ic" style="color:var(--act)"><use href="#i-search"/></svg><b style="color:var(--tx)">restyle</b><kbd>Esc</kbd></div>
+            <div>
+              <div class="h-qr on"><svg class="ic"><use href="#i-flow"/></svg>Restyle + upscale<kbd>Enter</kbd></div>
+              <div class="h-qr"><svg class="ic"><use href="#i-flow"/></svg>Restyle image<span></span></div>
+              <div class="h-qr"><svg class="ic"><use href="#i-pal"/></svg>Style: Riso poster<span></span></div>
+              <div class="h-qr"><svg class="ic"><use href="#i-folder"/></svg>Feria 2027 / run 38<span></span></div>
+              <div class="h-qr"><svg class="ic"><use href="#i-img"/></svg>plaza_01_restyle_2.png<span></span></div>
+            </div>
+            <span class="mu" style="font-size:11.5px">Finds recipes, workflows, styles, projects and files.</span>
+          </div>
+          <span>Search, from anywhere with Ctrl+K</span>
+        </div>
+      </div></div>
+      <figcaption><b>2.2 · Pad and search.</b> The pad is the home screen shrunk to its recipes, in the same look. The search is the one idea taken from Console: a single field that runs things and finds things.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk hk" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-side">
+          <div class="h-logo"><i></i>Mediapp</div>
+          <div class="h-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<kbd>Ctrl K</kbd></div>
+          <div class="h-grp">Make</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</div>
+          <div class="h-nav on"><svg class="ic"><use href="#i-tools"/></svg>Tools</div>
+          <div class="h-nav sub">Convert</div>
+          <div class="h-nav sub on">Crop &amp; trim</div>
+          <div class="h-nav sub">Speed &amp; audio</div>
+          <div class="h-nav sub">Animate</div>
+          <div class="h-nav sub">Colors</div>
+          <div class="h-nav sub">Upscale</div>
+          <div class="h-nav sub">Vectorize</div>
+          <div class="h-grp">Organise</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-folder"/></svg>Projects</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-lib"/></svg>Library</div>
+          <div class="h-grp">Automate</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-flow"/></svg>Workflows</div>
+        </div>
+        <div class="h-main">
+          <div class="h-hd"><h4>Crop &amp; trim</h4><span class="h-chip"><svg class="ic"><use href="#i-film"/></svg>paseo_murcia.mov · 1920 × 1080 · 0:42</span><span class="sp"></span><span class="h-btn">Save as recipe</span><span class="h-btn"><svg class="ic"><use href="#i-flow"/></svg>Open as workflow</span></div>
+          <div class="h3">
+            <div class="h-card">
+              <div class="stage cool"><div class="sun"></div><div class="hill"></div><div class="crop"><em>608 × 1080</em></div></div>
+              <div class="h-row"><span class="h-btn" style="padding:6px 12px"><svg class="ic"><use href="#i-play"/></svg>0:11.20</span>
+                <div class="h-strip" style="flex:1"><div class="ph p5"></div><div class="ph p5"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div><div class="ph p6"></div><div class="ph p6"></div><div class="ph"></div><div class="ph p5"></div><div class="ph p5"></div><div class="sel"></div></div>
+                <span class="mono mu">0:05 – 0:31</span></div>
+            </div>
+            <div class="h-card">
+              <span class="h-cap">Steps</span>
+              <div class="h-step open">
+                <div class="h-row"><span class="h-num">1</span><b>Crop</b><span class="sp"></span><span class="h-sw on"></span></div>
+                <div class="h-rat"><span>Free</span><span>1:1</span><span>4:5</span><span class="on">9:16</span><span>16:9</span><span>4:3</span><span>3:2</span><span>21:9</span></div>
+                <div class="h-xy"><label>X<span class="h-in mono">656</span></label><label>Y<span class="h-in mono">0</span></label><label>W<span class="h-in mono">608</span></label><label>H<span class="h-in mono">1080</span></label></div>
+              </div>
+              <div class="h-step"><div class="h-row"><span class="h-num">2</span><b>Trim</b><span class="mu">0:05 – 0:31</span><span class="sp"></span><span class="h-sw on"></span></div></div>
+              <div class="h-step"><div class="h-row"><span class="h-num">3</span><b>Speed</b><span class="mu">2×</span><span class="sp"></span><span class="h-sw"></span></div></div>
+              <span class="h-chip" style="align-self:flex-start"><svg class="ic"><use href="#i-plus"/></svg>Add a step</span>
+              <span class="h-cap" style="margin-top:4px">Saves as</span>
+              <span class="h-in mono">paseo_murcia_crop.mov</span>
+              <span class="h-btn pri" style="justify-content:center"><svg class="ic"><use href="#i-play"/></svg>Run</span>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>2.3 · A tool.</b> Tools are listed in the sidebar by what they do. Each one opens on its own step, and more steps can be stacked beside it; this is the operations stack from Studio in a friendlier form. "Open as workflow" shows the same steps as nodes.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk hk" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-side">
+          <div class="h-logo"><i></i>Mediapp</div>
+          <div class="h-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<kbd>Ctrl K</kbd></div>
+          <div class="h-grp">Make</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-tools"/></svg>Tools</div>
+          <div class="h-grp">Organise</div>
+          <div class="h-nav on"><svg class="ic"><use href="#i-folder"/></svg>Projects</div>
+          <div class="h-nav sub on">Feria 2027</div>
+          <div class="h-nav sub">Pegboard promo</div>
+          <div class="h-nav sub">Scratch</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-lib"/></svg>Library</div>
+          <div class="h-grp">Automate</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-flow"/></svg>Workflows</div>
+          <div class="h-foot">
+            <div class="h-nav"><svg class="ic"><use href="#i-queue"/></svg>Queue<em>1</em></div>
+            <div class="h-nav"><svg class="ic"><use href="#i-engine"/></svg>Engines</div>
+          </div>
+        </div>
+        <div class="h-main">
+          <div class="h-hd"><h4>Feria 2027</h4><span class="h-tabs"><i class="on">Results</i><i>Files</i><i>Runs</i><i>Workflows</i></span><span class="sp"></span><span class="h-chip on">All</span><span class="h-chip">Images</span><span class="h-chip">Clips</span><span class="h-chip">Picked</span></div>
+          <div class="h4">
+            <div class="h-wall">
+              <div class="h-gal">
+                <div class="h-gi ph" style="height:132px"><em>Restyle · 1 of 4</em></div>
+                <div class="h-gi ph p3" style="height:88px"><em>Clip 2 · 0:31</em></div>
+                <div class="h-gi ph p5" style="height:104px"><em>Source</em></div>
+                <div class="h-gi ph p6 sel" style="height:112px"><em>Restyle · 2 of 4 · picked</em></div>
+                <div class="h-gi ph p4" style="height:128px"><em>Upscaled 2×</em></div>
+                <div class="h-gi ph p2" style="height:84px"></div>
+                <div class="h-gi ph p4" style="height:98px"><em>Restyle · 3 of 4</em></div>
+                <div class="h-gi ph p3" style="height:110px"><em>Clip 1 · 0:14</em></div>
+                <div class="h-gi ph p2" style="height:116px"><em>Restyle · 4 of 4</em></div>
+              </div>
+              <div class="h-prompt">
+                <div class="h-row"><span class="h-av"><div class="ph p6"></div>Riso poster</span><span class="h-av"><div class="ph p4"></div>Mascot</span><span class="h-av"><div class="ph"></div>plaza_02.png</span><span class="mu">+ add a reference</span></div>
+                <div class="h-row"><span style="flex:1;font-weight:700">At dusk, lanterns lit, crowd in the background</span><span class="h-chip"><svg class="ic"><use href="#i-flow"/></svg>Restyle + upscale</span><span class="h-chip">Local</span><span class="h-go"><svg class="ic"><use href="#i-play"/></svg></span></div>
+              </div>
+            </div>
+            <div class="h-card">
+              <div class="ph p6" style="aspect-ratio:4/3;border-radius:12px"></div>
+              <b style="font-weight:800;font-size:13.5px">plaza_01_restyle_2.png</b>
+              <dl class="h-line"><dt>Made by</dt><dd>Restyle + upscale</dd><dt>Run</dt><dd>38 · ComfyUI · 1:12</dd><dt>Size</dt><dd>1536 × 1024</dd></dl>
+              <span class="h-cap">Made from</span>
+              <div class="h-row" style="flex-wrap:wrap;gap:5px"><span class="h-av"><div class="ph"></div>plaza_01.png</span><span class="h-av"><div class="ph p6"></div>Riso poster</span><span class="h-av"><div class="ph p4"></div>Mascot</span></div>
+              <div class="h-row" style="flex-wrap:wrap;gap:6px;margin-top:auto"><span class="h-btn pri">Run again</span><span class="h-btn"><svg class="ic"><use href="#i-flow"/></svg>Open workflow</span></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>2.4 · A project.</b> Four tabs keep the project tidy: Results, Files, Runs, Workflows. Results come first, as a wall. Selecting one shows what made it and from which inputs, with one click to repeat it or open its workflow.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk hk" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-side">
+          <div class="h-logo"><i></i>Mediapp</div>
+          <div class="h-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<kbd>Ctrl K</kbd></div>
+          <div class="h-grp">Make</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-tools"/></svg>Tools</div>
+          <div class="h-grp">Organise</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-folder"/></svg>Projects</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-lib"/></svg>Library</div>
+          <div class="h-grp">Automate</div>
+          <div class="h-nav on"><svg class="ic"><use href="#i-flow"/></svg>Workflows</div>
+          <div class="h-nav sub on">Restyle + upscale</div>
+          <div class="h-nav sub">Auto-cuts</div>
+          <div class="h-nav sub">Speed 2× + mute</div>
+          <div class="h-nav sub">Remove background</div>
+          <div class="h-nav sub">+ New or import</div>
+          <div class="h-foot">
+            <div class="h-nav"><svg class="ic"><use href="#i-queue"/></svg>Queue<em>1</em></div>
+            <div class="h-nav"><svg class="ic"><use href="#i-engine"/></svg>Engines</div>
+          </div>
+        </div>
+        <div class="h-main">
+          <div class="h-hd"><h4>Restyle + upscale</h4><span class="h-tabs"><i>Form</i><i class="on">Graph</i></span><span class="sp"></span><span class="h-btn"><svg class="ic"><use href="#i-pin"/></svg>Pin to Quick Drop</span><span class="h-btn pri"><svg class="ic"><use href="#i-play"/></svg>Run</span></div>
+          <div class="h5">
+            <div class="h-cv">
+              <svg class="w" aria-hidden="true">
+                <path d="M140 80C166 80 156 167 182 167"/><path d="M140 176C166 176 156 189 182 189"/><path d="M140 272C166 272 156 211 182 211"/>
+                <path d="M354 136C376 136 370 112 392 112"/><path d="M500 112H528M571 168V220"/>
+              </svg>
+              <div class="nd cin" style="left:14px;top:64px;width:126px"><i class="po"></i><div class="h">Image<span class="inp">input</span></div><div class="b"><div class="rw"><div class="ph" style="width:26px;height:20px;border-radius:5px"></div><span class="mono">plaza_02</span></div></div></div>
+              <div class="nd cref" style="left:14px;top:160px;width:126px"><i class="po"></i><div class="h">Style<span class="inp">input</span></div><div class="b"><div class="mini"><div class="ph p6"></div><div class="ph"></div><div class="ph p3"></div></div></div></div>
+              <div class="nd cref" style="left:14px;top:256px;width:126px"><i class="po"></i><div class="h">Character<span class="inp">input</span></div><div class="b"><div class="mini"><div class="ph p4"></div><div class="ph p5"></div><div class="ph p4"></div></div></div></div>
+              <div class="nd cai" style="left:182px;top:120px;width:172px"><i class="po"></i><i class="pi" style="top:42px"></i><i class="pi" style="top:64px"></i><i class="pi" style="top:86px"></i>
+                <div class="h">Restyle image</div>
+                <div class="b" style="padding-top:4px;gap:0"><div class="rw mu">image</div><div class="rw mu">style<span class="sp"></span><span class="mono">0.70</span></div><div class="rw mu">character</div><span style="padding:6px 0">Prompt<span class="inp" style="float:right">input</span></span><span class="h-chip" style="align-self:flex-start">ComfyUI (local)</span></div></div>
+              <div class="nd cout" style="left:392px;top:96px;width:108px"><i class="pi"></i><i class="po"></i><div class="h">Results</div><div class="b"><div class="h-g4"><div class="ph"></div><div class="ph p6"></div><div class="ph p4"></div><div class="ph p2"></div></div><span class="mu">you pick</span></div></div>
+              <div class="nd cai" style="left:528px;top:96px;width:86px"><i class="pi"></i><div class="h">Upscale</div><div class="b"><span class="h-chip on" style="align-self:flex-start">2×</span></div></div>
+              <div class="nd cout" style="left:528px;top:214px;width:86px"><div class="h">Save</div><div class="b"><span class="mono">outputs/</span></div></div>
+              <div class="h-fl" style="left:12px;top:12px"><span class="mu">Add</span><span class="cin"><i></i>Input</span><span class="cref"><i></i>Reference</span><span class="cai"><i></i>AI</span><span class="cout"><i></i>Output</span><span><i style="--c:#17a34a"></i>Video</span><span><i style="--c:#0ea5a4"></i>Image</span></div>
+              <div class="h-fl" style="left:12px;bottom:12px"><span>−</span><span>100%</span><span>+</span><span class="mu">Tidy up</span></div>
+              <div class="h-fl" style="right:12px;bottom:12px"><span class="mu">Imported from ComfyUI · restyle.api.json</span></div>
+            </div>
+            <div class="h-card">
+              <div class="h-row"><span class="h-cap">Form view</span><span class="sp"></span><span class="mu" style="font-size:11px">what people fill in</span></div>
+              <div class="h-slotr"><div class="ph"></div><span><b>plaza_02.png</b><small>Image</small></span></div>
+              <div class="h-slotr"><div class="ph p6"></div><span><b>Riso poster</b><small>Style</small></span></div>
+              <div class="h-slotr"><div class="ph p4"></div><span><b>Mascot</b><small>Character</small></span></div>
+              <div class="h-in" style="min-height:48px">At dusk, lanterns lit, crowd in the background</div>
+              <div class="h-row"><span class="mu" style="width:54px">Strength</span><div class="h-sl"><i style="width:70%"></i><b style="left:70%"></b></div><span class="mono">0.70</span></div>
+              <span class="mu" style="font-size:11.5px">Fields appear here for every node marked as an input.</span>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>2.5 · A workflow, in both views.</b> The graph on the left is the node editor from Canvas. The panel on the right is the form the same workflow shows everywhere else: in a project's prompt bar, on a Quick Drop tile, in the pad. Recipes such as "Speed 2× + mute" are in the same list, because they are small workflows.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll"><div class="mk hk" data-home="light" data-mt="light" data-ac="violet">
+        <div class="h-side">
+          <div class="h-logo"><i></i>Mediapp</div>
+          <div class="h-find"><svg class="ic"><use href="#i-search"/></svg>Search or run<kbd>Ctrl K</kbd></div>
+          <div class="h-grp">Make</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-tools"/></svg>Tools</div>
+          <div class="h-grp">Organise</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-folder"/></svg>Projects</div>
+          <div class="h-nav on"><svg class="ic"><use href="#i-lib"/></svg>Library</div>
+          <div class="h-nav sub on">Styles</div>
+          <div class="h-nav sub">Characters</div>
+          <div class="h-nav sub">Recipes</div>
+          <div class="h-nav sub">Models</div>
+          <div class="h-grp">Automate</div>
+          <div class="h-nav"><svg class="ic"><use href="#i-flow"/></svg>Workflows</div>
+        </div>
+        <div class="h-main">
+          <div class="h-hd"><h4>Styles</h4><span class="mu">Shared by every project</span><span class="sp"></span><span class="h-btn pri"><svg class="ic"><use href="#i-plus"/></svg>New style</span></div>
+          <div class="h-lib">
+            <div class="h-sc"><div class="r3"><div class="ph p6"></div><div class="ph"></div><div class="ph p3"></div></div><b>Riso poster</b><p>Two-colour risograph print, grainy ink, off-register overlaps, bold flat shapes.</p><div class="h-row"><span class="h-chip on">Images + prompt</span><span class="mu">12 runs</span></div></div>
+            <div class="h-sc"><div class="r3"><div class="ph p4"></div><div class="ph p5"></div><div class="ph p4"></div></div><b>Blueprint</b><p>No prompt. The three reference images carry the style.</p><div class="h-row"><span class="h-chip on">Images only</span><span class="mu">4 runs</span></div></div>
+            <div class="h-sc"><div class="r3"><div class="ph p2"></div><div class="ph p3"></div><div class="ph p2"></div></div><b>Botanical ink</b><p>Fine black ink linework, pale watercolour wash, botanical plate layout.</p><div class="h-row"><span class="h-chip on">Prompt only</span><span class="mu">7 runs</span></div></div>
+            <div class="h-sc new"><span class="h-row"><svg class="ic"><use href="#i-plus"/></svg>Drop images to start a style</span></div>
+          </div>
+          <div class="h-hd"><h4>Characters</h4><span class="sp"></span></div>
+          <div class="h-lib">
+            <div class="h-sc"><div class="r3"><div class="ph p4"></div><div class="ph p6"></div><div class="ph p5"></div></div><b>Mascot</b><p>Red-haired girl with small horns, hooded tunic, bronze medallions.</p><div class="h-row"><span class="h-chip on">Images + prompt</span><span class="mu">21 runs</span></div></div>
+            <div class="h-sc"><div class="r3"><div class="ph p3"></div><div class="ph p2"></div><div class="ph p3"></div></div><b>Market seller</b><p>Elderly man, flat cap, striped apron, warm smile.</p><div class="h-row"><span class="h-chip on">Prompt only</span><span class="mu">3 runs</span></div></div>
+            <div class="h-sc new"><span class="h-row"><svg class="ic"><use href="#i-plus"/></svg>New character</span></div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><b>2.6 · Library.</b> Styles and characters live outside projects so every project can use them. Each one is reference images, a prompt, or both, and shows how often it has been used.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="map">
+  <div class="wrap">
+    <h2>Where everything lives in the mix</h2>
+    <div class="map">
+      <div><h3>Make</h3><dl><dt>Quick Drop</dt><dd>Drop zone, recipe tiles, pad mode. For jobs done in one move.</dd><dt>Tools</dt><dd>Convert, crop and trim, speed and audio, animate, colors, upscale, vectorize. For jobs that need a preview.</dd></dl></div>
+      <div><h3>Organise</h3><dl><dt>Projects</dt><dd>Each has Results, Files, Runs and Workflows. Pinned projects sit in the sidebar.</dd><dt>Library</dt><dd>Styles, characters, recipes and AI models shared by all projects.</dd></dl></div>
+      <div><h3>Automate</h3><dl><dt>Workflows</dt><dd>Everything repeatable, from a two-step recipe to an imported ComfyUI graph. Form view to use, Graph view to build.</dd></dl></div>
+      <div><h3>Always there</h3><dl><dt>Search (Ctrl+K)</dt><dd>Runs actions and finds files, styles, projects and screens.</dd><dt>Queue, Engines, Settings</dt><dd>What is running, where it runs, and how the app behaves.</dd></dl></div>
+    </div>
+    <div class="tblwrap"><table>
+      <thead><tr><th>Depth</th><th>What it is</th><th>Where you meet it</th><th>Nodes visible?</th></tr></thead>
+      <tbody>
+        <tr><td>Quick action</td><td>One step with sensible defaults</td><td>After any drop, in the pad, in search</td><td>Never</td></tr>
+        <tr><td>Recipe</td><td>One or more steps saved with your settings and a file-name rule</td><td>Tiles in Quick Drop and the pad; "Save as recipe" in any tool</td><td>Only if you choose "Open as workflow"</td></tr>
+        <tr><td>Workflow</td><td>A graph that can include AI steps, styles, characters and choices</td><td>Workflows section, project prompt bar, or pinned as a tile</td><td>In Graph view; Form view hides them</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>The two compared</h2>
+    <div class="tblwrap"><table>
+      <thead><tr><th></th><th>1 · My recommendation</th><th>2 · Your mix</th></tr></thead>
+      <tbody>
+        <tr><td>Organisation</td><td>Flat sidebar of seven items</td><td>Same sidebar grouped as Make, Organise, Automate, with pinned projects and tool list</td></tr>
+        <tr><td>Look</td><td>Ekiar: warm, crisp, compact</td><td>Pad: soft surfaces, large targets, more air. Works in violet or in Ekiar orange.</td></tr>
+        <tr><td>One-drop conversions</td><td>Pad and tiles</td><td>Pad and tiles, identical speed</td></tr>
+        <tr><td>Editing tools</td><td>One docked editor with every operation</td><td>One screen per tool, with stackable steps</td></tr>
+        <tr><td>AI work</td><td>Feed of runs, workflows are fixed menus</td><td>Results wall and prompt bar, workflows can be opened and changed</td></tr>
+        <tr><td>Node editor</td><td>Left for later</td><td>Its own section, optional for users, planned for a later phase</td></tr>
+        <tr><td>Room to grow</td><td>New features mean new menu entries</td><td>New features are new node types, which then work in recipes, forms and the pad at once</td></tr>
+        <tr><td>Build effort</td><td>Lower</td><td>Higher, mainly the graph editor</td></tr>
+      </tbody>
+    </table></div>
+    <div class="col stackp">
+      <h3>Why I now prefer your mix</h3>
+      <p>My hesitation about the node editor was cost and the risk of making simple jobs feel complicated. The Form and Graph split removes the second problem: nobody has to see a node. The first is contained by building the graph editor on an existing library (Svelte Flow is the obvious candidate for the proposed stack) and by scheduling it after Quick Drop, tools and projects are in use.</p>
+      <p>It also changes the engine for the better. If every recipe is stored as a small graph from day one, the later editor only has to draw what already exists, and imported ComfyUI workflows become first-class without a separate system.</p>
+      <h3>What I would still take from my version</h3>
+      <p>The compact density of the Ekiar skin for long lists (queue, runs, files), where the soft look uses a lot of space. That can be a density setting, with no change to the layout.</p>
+      <h3>Decisions for you</h3>
+      <p>Accent: Pad violet or Ekiar orange (try the switch at the top). Whether the pad ships in the first release or just after it. Whether "Workflows" is the right word for you, or "Recipes" should name the whole section.</p>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">Mediapp · combined direction · gradient thumbnails stand in for real media, the horned mark for La Bicha artwork</div></footer>
+
+<script>
+(function(){
+  function wire(id,attr,apply){
+    var btns=document.querySelectorAll('#'+id+' button');
+    btns.forEach(function(b){b.addEventListener('click',function(){
+      var v=b.getAttribute(attr);apply(v);
+      btns.forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});
+    })});
+  }
+  wire('seg-theme','data-t',function(t){
+    document.querySelectorAll('.mk').forEach(function(m){m.setAttribute('data-mt',t==='home'?m.getAttribute('data-home'):t)});
+  });
+  wire('seg-accent','data-a',function(a){
+    document.querySelectorAll('.hk').forEach(function(m){m.setAttribute('data-ac',a)});
+  });
+})();
+</script>
+</body>
+</html>

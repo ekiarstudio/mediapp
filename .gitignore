@@ -1,0 +1,15 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+# Written by tauri-build on every build
+src-tauri/gen/
+
+# Editors and systems
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local settings of agent tools
+.claude/settings.local.json

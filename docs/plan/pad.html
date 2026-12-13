@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El pad de Mediapp explicado</title>
+<meta name="claude:search" content="Demostración interactiva del pad de Mediapp, una ventanita flotante para convertir archivos sin abrir la aplicación. Se ve un escritorio con una carpeta del Explorador y el pad encima; se puede arrastrar un archivo a un botón del pad y el resultado aparece en la misma carpeta. Incluye una demostración automática, los pasos explicados y una comparación con y sin pad. En español, tonos violeta suaves.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: columna de lectura (70ch) y un escenario ancho de escritorio (1080px) que se desplaza en horizontal si no cabe */
+  --bg:#f5f4fc; --panel:#ffffff; --ink:#1d1b2e; --mu:#625f7a; --line:#e2e0f0;
+  --ac:#6246ea; --act:#5a3fe0; --hl:#6246ea17; --on:#ffffff; --ok:#17845f;
+  --desk:linear-gradient(125deg,#cfd3ff,#f6d3e6 48%,#ffe2c4); --gl:#ffffffc4; --gln:#ffffffd8;
+  --win:#ffffff; --win2:#f3f2f9; --sh:0 26px 56px -26px #3b2f8066;
+  --font:"Manrope",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){color-scheme:dark;--bg:#151422;--panel:#211f35;--ink:#f3f1ff;--mu:#aeaac8;--line:#353252;--ac:#a998ff;--act:#b9abff;--hl:#a998ff26;--on:#150f3a;--ok:#62d6a6;
+    --desk:linear-gradient(125deg,#1a1840,#3a1c44 50%,#12303a);--gl:#1c1a2ecc;--gln:#ffffff26;--win:#242238;--win2:#1c1b2d;--sh:0 26px 56px -26px #000c}
+}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151422;--panel:#211f35;--ink:#f3f1ff;--mu:#aeaac8;--line:#353252;--ac:#a998ff;--act:#b9abff;--hl:#a998ff26;--on:#150f3a;--ok:#62d6a6;
+  --desk:linear-gradient(125deg,#1a1840,#3a1c44 50%,#12303a);--gl:#1c1a2ecc;--gln:#ffffff26;--win:#242238;--win2:#1c1b2d;--sh:0 26px 56px -26px #000c}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance;font-weight:800}
+h1{font-size:clamp(1.9rem,4.6vw,2.7rem);letter-spacing:-.02em}
+h2{font-size:1.5rem;letter-spacing:-.01em}
+h3{font-size:1rem}
+p{margin:0}
+.mono{font-family:var(--mono);font-size:.9em;overflow-wrap:anywhere}
+.wrap{max-width:1140px;margin:0 auto;padding:0 20px}
+.col{max-width:70ch}
+header .wrap{padding-top:40px;padding-bottom:26px;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:500 .76rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.lede{font-size:1.12rem}
+.lede strong{color:var(--act)}
+section{padding:34px 0;border-top:1px solid var(--line)}
+section>.wrap{display:flex;flex-direction:column;gap:18px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{font:700 .9rem/1 var(--font);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.hint{color:var(--mu);font-size:.92rem}
+.say{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:12px;padding:12px 16px;min-height:3.4em;max-width:90ch}
+.scroll{overflow-x:auto;border-radius:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.card .n{width:28px;height:28px;border-radius:50%;background:var(--hl);color:var(--act);font-weight:800;display:grid;place-items:center}
+.card p,.card li{color:var(--mu);font-size:.94rem}
+.card ol,.card ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px}
+.card.win{border-color:var(--ac)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+footer{padding:24px 0 50px;border-top:1px solid var(--line);color:var(--mu);font-size:.86rem}
+
+/* ---------- escenario ---------- */
+.scene{position:relative;width:1080px;height:600px;background:var(--desk);border-radius:16px;overflow:hidden;font-size:12.5px;line-height:1.4;user-select:none;-webkit-user-select:none}
+.ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.task{position:absolute;left:0;right:0;bottom:0;height:38px;background:var(--gl);border-top:1px solid var(--gln);display:flex;align-items:center;gap:12px;padding:0 16px;color:var(--mu);font-weight:600}
+.task .tr{margin-left:auto;display:flex;align-items:center;gap:7px;background:var(--hl);color:var(--ink);border-radius:9px;padding:4px 10px}
+.task .tr i{width:13px;height:13px;border-radius:4px;background:var(--ac);display:block}
+.lbl{position:absolute;top:486px;background:var(--gl);border:1px solid var(--gln);border-radius:999px;padding:5px 12px;font-weight:700;color:var(--ink)}
+/* explorador */
+.ex{position:absolute;left:28px;top:30px;width:650px;height:440px;background:var(--win);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);display:grid;grid-template-rows:34px 34px 1fr;overflow:hidden}
+.ex-t{display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--win2);font-weight:700}
+.ex-t .dots{margin-left:auto;display:flex;gap:7px}
+.ex-t .dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--mu);display:block}
+.ex-p{display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--mu)}
+.ex-p b{color:var(--ink)}
+.ex-b{display:grid;grid-template-columns:128px 1fr;min-height:0}
+.ex-s{background:var(--win2);padding:10px 8px;display:flex;flex-direction:column;gap:2px;color:var(--mu)}
+.ex-s span{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:7px}
+.ex-s span.on{background:var(--hl);color:var(--ink);font-weight:700}
+.files{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-content:start;padding:12px;overflow-y:auto}
+.file{font:inherit;color:inherit;background:transparent;border:1.5px solid transparent;border-radius:10px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:grab;touch-action:none;position:relative}
+.file:hover{background:var(--hl)}
+.file.sel{background:var(--hl);border-color:var(--ac)}
+.file.new{border-color:var(--ok)}
+.file.new::after{content:"nuevo";position:absolute;top:2px;right:4px;background:var(--ok);color:var(--panel);font-weight:800;font-size:9.5px;border-radius:999px;padding:1px 6px}
+.file .t{width:66px;height:46px;border-radius:7px;position:relative;background:linear-gradient(160deg,#ffb199,#c75c8a 50%,#3b2a6b)}
+.file .t em{position:absolute;right:3px;bottom:3px;font:500 9px/1 var(--mono);font-style:normal;background:#000b;color:#fff;border-radius:3px;padding:2px 3px;text-transform:uppercase}
+.file[data-kind="image"] .t{background:linear-gradient(135deg,#ffd27a,#ff7a59)}
+.file[data-kind="anim"] .t{background:linear-gradient(150deg,#a8d8a0,#3f8f6b 60%,#173f3a)}
+.file:nth-child(3n) .t{filter:hue-rotate(35deg)}
+.file .nm{font:400 10.5px/1.25 var(--mono);text-align:center;overflow-wrap:anywhere}
+/* pad */
+.pad{position:absolute;right:44px;top:44px;width:286px;border-radius:24px;background:var(--gl);border:1px solid var(--gln);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:14px;display:flex;flex-direction:column;gap:11px;box-shadow:var(--sh)}
+.pad-h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px}
+.pad-h>i{width:20px;height:20px;border-radius:7px;background:var(--ac);display:block}
+.pad-h button{all:unset;cursor:pointer;color:var(--mu);display:grid;place-items:center;width:24px;height:24px;border-radius:7px}
+.pad-h button:hover{background:var(--hl);color:var(--act)}
+.pad-h button:focus-visible{outline:2px solid var(--ac)}
+.slot{border:2px dashed var(--ac);border-radius:16px;padding:11px;text-align:center;font-weight:700;color:var(--act);background:var(--hl)}
+.g9{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{font:700 11px/1.2 var(--font);color:var(--ink);background:var(--panel);border:1px solid var(--gln);border-radius:16px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:2px;text-align:center}
+.tile .ic{width:20px;height:20px;color:var(--act)}
+.tile.dim{opacity:.3}
+.tile.hot{background:var(--ac);color:var(--on);transform:scale(1.07);box-shadow:0 10px 24px -8px var(--ac)}
+.tile.hot .ic{color:var(--on)}
+.jobs:empty{display:none}
+.job{background:var(--panel);border:1px solid var(--gln);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.pb{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.pb i{display:block;height:100%;width:0;background:var(--ac);border-radius:3px;transition:width 1.4s linear}
+.pad-f{font-size:11.5px;color:var(--mu);min-height:2.9em}
+.pad-f b{color:var(--ink);font-weight:500}
+.okc{color:var(--ok);font-weight:800}
+/* arrastre */
+.ghost{position:absolute;left:0;top:0;display:none;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--ac);border-radius:12px;padding:6px 10px;font-weight:700;box-shadow:var(--sh);pointer-events:none;transform:translate(-30%,-50%) rotate(-4deg);z-index:5;white-space:nowrap}
+.ghost span{width:30px;height:20px;border-radius:5px;background:linear-gradient(160deg,#ffb199,#c75c8a 50%,#3b2a6b)}
+.cur{position:absolute;left:0;top:0;display:none;width:20px;height:20px;z-index:6;pointer-events:none}
+.cur path{fill:var(--ink);stroke:var(--panel);stroke-width:1.5}
+.scene.anim .ghost,.scene.anim .cur{transition:left 1.3s ease-in-out,top 1.3s ease-in-out}
+.scene.drag,.scene.drag .file{cursor:grabbing}
+/* ventana completa */
+.big{display:none;position:absolute;left:50%;top:34px;transform:translateX(-50%);width:840px;height:450px;background:var(--bg);border:1px solid var(--line);border-radius:20px;box-shadow:var(--sh);grid-template-columns:176px 1fr;overflow:hidden;z-index:4}
+.scene.isbig .big{display:grid}
+.scene.isbig .pad{display:none}
+.big-s{background:var(--win2);padding:14px 10px;display:flex;flex-direction:column;gap:3px;color:var(--mu);font-weight:600}
+.big-s b{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:800;font-size:14px;padding:2px 8px 10px}
+.big-s b i{width:22px;height:22px;border-radius:8px;background:var(--ac);display:block}
+.big-s span{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:12px}
+.big-s span.on{background:var(--panel);color:var(--ink)}
+.big-s small{font-weight:800;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:9px 10px 3px}
+.big-m{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.big-m .hd{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+.big-m .hd button{margin-left:auto;font-size:.8rem;padding:8px 14px}
+.big-g{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.big-g div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:11px;display:flex;flex-direction:column;gap:6px;font-weight:700}
+.big-g .ic{color:var(--act);width:18px;height:18px}
+.big-g small{font:400 10.5px/1.2 var(--mono);color:var(--mu)}
+@media (prefers-reduced-motion:reduce){.pb i{transition:none}.scene.anim .ghost,.scene.anim .cur{transition:none}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1116 0M12 17l4-7"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2 6.5 6.5 2.5-6.5 2.5-2 6.5-2-6.5L3.5 12 10 9.5z"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></symbol>
+  <symbol id="i-exp" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM11 4h4v16h-4zM17 6l3 13"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><path d="M3 5h7v5H3zM14 14h7v5h-7zM10 7.5h3.5v9H14"/></symbol>
+</svg>
+
+<header>
+  <div class="wrap">
+    <span class="eyebrow">Mediapp · el pad · 13 dic 2026</span>
+    <h1>El pad de Mediapp explicado</h1>
+    <p class="lede col">El pad <strong>no es otra aplicación</strong>. Es Mediapp encogida a una ventanita que se queda flotando encima de tus otras ventanas. Sirve para una sola cosa: convertir un archivo <strong>sin abrir la app</strong>. Arrastras el archivo desde su carpeta hasta un botón del pad y el resultado aparece en esa misma carpeta.</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Pruébalo</h2>
+    <div class="ctl">
+      <button class="btn pri" id="b-demo" type="button"><svg class="ic"><use href="#i-play"/></svg>Ver demostración</button>
+      <button class="btn" id="b-reset" type="button">Reiniciar</button>
+      <span class="hint">O hazlo tú: arrastra un archivo de la carpeta a un botón del pad. También vale hacer clic en el archivo y luego en el botón.</span>
+    </div>
+
+    <div class="scroll"><div class="scene" id="scene">
+      <div class="ex">
+        <div class="ex-t"><svg class="ic"><use href="#i-folder"/></svg>Murcia<span class="dots"><i></i><i></i><i></i></span></div>
+        <div class="ex-p">Este equipo › Vídeos › <b>Murcia</b></div>
+        <div class="ex-b">
+          <div class="ex-s"><span>Escritorio</span><span>Descargas</span><span>Imágenes</span><span class="on">Vídeos</span><span>Documentos</span></div>
+          <div class="files" id="files">
+            <button type="button" class="file" data-name="paseo_murcia.mov" data-kind="video"><span class="t"><em>mov</em></span><span class="nm">paseo_murcia.mov</span></button>
+            <button type="button" class="file" data-name="oppidum_01.mp4" data-kind="video"><span class="t"><em>mp4</em></span><span class="nm">oppidum_01.mp4</span></button>
+            <button type="button" class="file" data-name="entrevista.mp4" data-kind="video"><span class="t"><em>mp4</em></span><span class="nm">entrevista.mp4</span></button>
+            <button type="button" class="file" data-name="cartel_feria.png" data-kind="image"><span class="t"><em>png</em></span><span class="nm">cartel_feria.png</span></button>
+            <button type="button" class="file" data-name="plaza_01.png" data-kind="image"><span class="t"><em>png</em></span><span class="nm">plaza_01.png</span></button>
+            <button type="button" class="file" data-name="foto_puesto.jpg" data-kind="image"><span class="t"><em>jpg</em></span><span class="nm">foto_puesto.jpg</span></button>
+          </div>
+        </div>
+      </div>
+      <span class="lbl" style="left:28px">Tu carpeta, en el Explorador de Windows</span>
+
+      <div class="pad" id="pad">
+        <div class="pad-h"><i></i><span id="padhead">Mediapp</span><span style="flex:1"></span>
+          <button type="button" title="Siempre encima" aria-label="Siempre encima (activado)"><svg class="ic"><use href="#i-pin"/></svg></button>
+          <button type="button" id="b-exp" title="Abrir la ventana completa" aria-label="Abrir la ventana completa"><svg class="ic"><use href="#i-exp"/></svg></button></div>
+        <div class="slot">Suelta aquí para elegir después</div>
+        <div class="g9" id="tiles">
+          <button type="button" class="tile" data-r="webp"><svg class="ic"><use href="#i-img"/></svg>WebP</button>
+          <button type="button" class="tile" data-r="png"><svg class="ic"><use href="#i-img"/></svg>PNG</button>
+          <button type="button" class="tile" data-r="mp4"><svg class="ic"><use href="#i-film"/></svg>MP4</button>
+          <button type="button" class="tile" data-r="speed"><svg class="ic"><use href="#i-speed"/></svg>Velocidad 2×</button>
+          <button type="button" class="tile" data-r="mute"><svg class="ic"><use href="#i-mute"/></svg>Silenciar</button>
+          <button type="button" class="tile" data-r="crop"><svg class="ic"><use href="#i-crop"/></svg>Recortar 9:16</button>
+          <button type="button" class="tile" data-r="gif"><svg class="ic"><use href="#i-swap"/></svg>GIF</button>
+          <button type="button" class="tile" data-r="upscale"><svg class="ic"><use href="#i-spark"/></svg>Escalar 2×</button>
+          <button type="button" class="tile" data-r="more"><svg class="ic"><use href="#i-dots"/></svg>Más</button>
+        </div>
+        <div class="jobs" id="jobs"></div>
+        <div class="pad-f" id="padfoot">Cada botón es una receta tuya. Tú eliges cuáles aparecen.</div>
+      </div>
+      <span class="lbl" style="right:44px">El pad: siempre encima de las demás ventanas</span>
+
+      <div class="big" id="big">
+        <div class="big-s"><b><i></i>Mediapp</b><small>Crear</small><span class="on"><svg class="ic"><use href="#i-drop"/></svg>Quick Drop</span><span><svg class="ic"><use href="#i-tools"/></svg>Herramientas</span><small>Organizar</small><span><svg class="ic"><use href="#i-folder"/></svg>Proyectos</span><span><svg class="ic"><use href="#i-lib"/></svg>Biblioteca</span><small>Automatizar</small><span><svg class="ic"><use href="#i-flow"/></svg>Flujos</span></div>
+        <div class="big-m">
+          <div class="hd">Quick Drop<button class="btn" id="b-shrink" type="button">Encoger a pad</button></div>
+          <div class="slot" style="padding:20px">Suelta archivos o carpetas</div>
+          <div class="big-g">
+            <div><svg class="ic"><use href="#i-img"/></svg>WebP<small>nombre.webp</small></div>
+            <div><svg class="ic"><use href="#i-img"/></svg>PNG<small>nombre.png</small></div>
+            <div><svg class="ic"><use href="#i-film"/></svg>MP4<small>nombre.mp4</small></div>
+            <div><svg class="ic"><use href="#i-speed"/></svg>Velocidad 2×<small>nombre_speed_2x</small></div>
+            <div><svg class="ic"><use href="#i-mute"/></svg>Silenciar<small>nombre_muted</small></div>
+            <div><svg class="ic"><use href="#i-crop"/></svg>Recortar 9:16<small>nombre_crop</small></div>
+            <div><svg class="ic"><use href="#i-swap"/></svg>GIF<small>nombre.gif</small></div>
+            <div><svg class="ic"><use href="#i-spark"/></svg>Escalar 2×<small>nombre_2x</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ghost" id="ghost"><span></span><b id="gname"></b></div>
+      <svg class="cur" id="cur" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/></svg>
+      <div class="task"><span>Escritorio</span><span class="tr"><i></i>Mediapp</span><span>10:42</span></div>
+    </div></div>
+
+    <div class="say" id="say" aria-live="polite"><b>1 · Estás en tu carpeta.</b> El pad flota en una esquina, encima de todo. Mediapp no está abierta en grande; no hace falta.</div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Qué pasa, paso a paso</h2>
+    <div class="cards">
+      <div class="card"><span class="n">1</span><h3>El pad espera en una esquina</h3><p>Es pequeño y se queda encima de cualquier ventana. Puedes moverlo, y cerrarlo cuando no lo quieras.</p></div>
+      <div class="card"><span class="n">2</span><h3>Arrastras un archivo hacia él</h3><p>Desde el Explorador, el escritorio o donde esté. Los botones que no sirven para ese tipo de archivo se apagan.</p></div>
+      <div class="card"><span class="n">3</span><h3>Sueltas sobre un botón</h3><p>Antes de soltar, el pad te dice con qué nombre se va a guardar. Al soltar, empieza a trabajar.</p></div>
+      <div class="card"><span class="n">4</span><h3>El resultado aparece al lado</h3><p>En la misma carpeta que el original, con el nombre que toca. El original no se modifica.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Con pad y sin pad</h2>
+    <div class="two">
+      <div class="card"><h3>Sin pad: silenciar un vídeo</h3><ol><li>Buscar y abrir la ventana de Mediapp</li><li>Volver a la carpeta y coger el vídeo</li><li>Arrastrarlo hasta la ventana de Mediapp</li><li>Elegir «Silenciar»</li><li>Volver a la carpeta a por el resultado</li></ol></div>
+      <div class="card win"><h3>Con pad: silenciar un vídeo</h3><ol><li>Arrastrar el vídeo al botón «Silenciar»</li></ol><p style="margin-top:6px">Nada más. No cambias de ventana y el resultado ya está en la carpeta.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Dudas habituales</h2>
+    <div class="cards">
+      <div class="card"><h3>¿Es una app aparte?</h3><p>No. Es la misma Mediapp en dos tamaños. El botón de las flechas del pad abre la ventana completa, y «Encoger a pad» vuelve a dejarla pequeña. Pruébalo en la demo de arriba.</p></div>
+      <div class="card"><h3>¿Y si necesito ajustar algo?</h3><p>Sueltas el archivo en «Más» o en la zona de arriba. Entonces se abre la ventana completa con ese archivo ya cargado, para recortar a mano, elegir colores o lo que haga falta.</p></div>
+      <div class="card"><h3>¿Qué botones tiene?</h3><p>Los que tú fijes. Son tus recetas: las que vienen de serie, las que guardes desde una herramienta y los flujos que quieras tener a mano.</p></div>
+      <div class="card"><h3>¿Es obligatorio?</h3><p>No. Quien prefiera trabajar siempre en la ventana grande puede no usarlo nunca. Se puede mostrar y ocultar con un atajo de teclado o desde el icono junto al reloj.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">Mediapp · demostración del pad · los archivos y las conversiones son simulados</div></footer>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var scene=$('scene'),list=$('files'),ghost=$('ghost'),gname=$('gname'),cur=$('cur'),say=$('say'),
+      foot=$('padfoot'),head=$('padhead'),jobs=$('jobs');
+  var tiles=[].slice.call(document.querySelectorAll('.tile'));
+  var RM=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var FOOT0=foot.textContent;
+  var SAY={
+    1:'<b>1 · Estás en tu carpeta.</b> El pad flota en una esquina, encima de todo. Mediapp no está abierta en grande; no hace falta.',
+    2:'<b>2 · Has cogido un archivo.</b> El pad apaga los botones que no sirven para ese tipo de archivo. Llévalo hasta uno de los encendidos.',
+    3:'<b>3 · Has soltado.</b> Mediapp trabaja en segundo plano. Tú puedes seguir con otra cosa.',
+    more:'<b>«Más»</b> abriría la ventana completa con ese archivo cargado, para elegir entre todas las acciones o ajustar a mano.',
+    big:'<b>La ventana completa.</b> Es la misma app en grande: las mismas recetas y, además, herramientas, proyectos, biblioteca y flujos. Pulsa «Encoger a pad» para volver.'
+  };
+  var RULES={
+    webp:{k:['image'],same:'webp',out:function(b){return b+'.webp'},kind:'image'},
+    png:{k:['image'],same:'png',out:function(b){return b+'.png'},kind:'image'},
+    mp4:{k:['video'],same:'mp4',out:function(b){return b+'.mp4'},kind:'video'},
+    speed:{k:['video'],out:function(b,e){return b+'_speed_2x.'+e}},
+    mute:{k:['video'],out:function(b,e){return b+'_muted.'+e}},
+    crop:{k:['video'],out:function(b,e){return b+'_crop.'+e}},
+    gif:{k:['video'],out:function(b){return b+'.gif'},kind:'anim'},
+    upscale:{k:['image'],out:function(b,e){return b+'_2x.'+e}},
+    more:{k:['image','video','anim']}
+  };
+  var active=null,hot=null,busy=false,demoing=false,timers=[];
+  function later(fn,ms){timers.push(setTimeout(fn,ms))}
+  function esc(s){return s.replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+  function parts(n){var i=n.lastIndexOf('.');return [n.slice(0,i),n.slice(i+1)]}
+  function valid(f,t){var r=RULES[t.dataset.r];if(!r||r.k.indexOf(f.dataset.kind)<0)return false;return !(r.same&&parts(f.dataset.name)[1]===r.same)}
+  function exists(n){return !!list.querySelector('.file[data-name="'+n+'"]')}
+  function outName(f,t){var p=parts(f.dataset.name),n=RULES[t.dataset.r].out(p[0],p[1]);
+    if(!exists(n))return n;var q=parts(n),i=2;while(exists(q[0]+' ('+i+').'+q[1]))i++;return q[0]+' ('+i+').'+q[1]}
+  function arm(f){active=f;f.classList.add('sel');tiles.forEach(function(t){t.classList.toggle('dim',!valid(f,t))});
+    head.textContent='Suelta sobre una receta';foot.textContent='Lleva el archivo hasta un botón encendido';say.innerHTML=SAY[2]}
+  function disarm(){if(active)active.classList.remove('sel');active=null;setHot(null);tiles.forEach(function(t){t.classList.remove('dim')});head.textContent='Mediapp'}
+  function setHot(t){var v=(t&&active&&valid(active,t))?t:null;
+    if(v!==hot){if(hot)hot.classList.remove('hot');hot=v;if(hot)hot.classList.add('hot')}
+    if(!active)return;
+    if(hot){foot.innerHTML=hot.dataset.r==='more'?'Abre la lista completa de acciones':'Se guardará como <b class="mono">'+esc(outName(active,hot))+'</b>'}
+    else foot.textContent=t?'Este botón no sirve para este archivo':'Lleva el archivo hasta un botón encendido'}
+  function addFile(name,kind){var b=document.createElement('button');b.type='button';b.className='file new';b.dataset.name=name;b.dataset.kind=kind;
+    b.innerHTML='<span class="t"><em>'+esc(parts(name)[1])+'</em></span><span class="nm">'+esc(name)+'</span>';list.appendChild(b);list.scrollTop=list.scrollHeight}
+  function run(f,t,cb){var key=t.dataset.r;
+    if(key==='more'){disarm();foot.textContent=FOOT0;say.innerHTML=SAY.more;if(cb)cb();return}
+    var name=outName(f,t),kind=RULES[key].kind||f.dataset.kind;busy=true;disarm();
+    head.textContent='Trabajando…';foot.textContent='';
+    jobs.innerHTML='<div class="job"><span class="mono">'+esc(name)+'</span><div class="pb"><i></i></div></div>';
+    var bar=jobs.querySelector('i');bar.getBoundingClientRect();bar.style.width='100%';say.innerHTML=SAY[3];
+    later(function(){addFile(name,kind);jobs.innerHTML='';head.textContent='Mediapp';
+      foot.innerHTML='<span class="okc">Hecho:</span> <b class="mono">'+esc(name)+'</b>';
+      say.innerHTML='<b>4 · Listo.</b> <span class="mono">'+esc(name)+'</span> ha aparecido en la misma carpeta, junto al original. El original no se ha tocado.';
+      busy=false;if(cb)cb()},RM?350:1500)}
+  function place(el,x,y){el.style.left=x+'px';el.style.top=y+'px'}
+  function local(cx,cy){var r=scene.getBoundingClientRect();return [cx-r.left,cy-r.top]}
+  function showGhost(f){gname.textContent=f.dataset.name;ghost.style.display='flex';scene.classList.add('drag')}
+  function hideGhost(){ghost.style.display='none';scene.classList.remove('drag')}
+
+  list.addEventListener('pointerdown',function(e){
+    var f=e.target.closest('.file');if(!f||busy||demoing||scene.classList.contains('isbig'))return;
+    var sx=e.clientX,sy=e.clientY,moved=false;
+    function mv(ev){
+      if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>5){moved=true;if(active)disarm();arm(f);showGhost(f)}
+      if(!moved)return;ev.preventDefault();
+      var p=local(ev.clientX,ev.clientY);place(ghost,p[0],p[1]);
+      var el=document.elementFromPoint(ev.clientX,ev.clientY);setHot(el&&el.closest?el.closest('.tile'):null)}
+    function up(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+      if(moved){hideGhost();f.dataset.dragged='1';if(hot)run(active,hot);else{disarm();foot.textContent=FOOT0;say.innerHTML=SAY[1]}}}
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+  });
+  list.addEventListener('click',function(e){
+    var f=e.target.closest('.file');if(!f||busy||demoing)return;
+    if(f.dataset.dragged){delete f.dataset.dragged;return}
+    if(active===f){disarm();foot.textContent=FOOT0;say.innerHTML=SAY[1];return}
+    if(active)disarm();arm(f);foot.textContent='Ahora pulsa un botón encendido del pad'});
+  tiles.forEach(function(t){
+    t.addEventListener('click',function(){if(busy||demoing)return;
+      if(!active){foot.textContent='Primero coge un archivo de la carpeta';return}
+      if(valid(active,t))run(active,t);else foot.textContent='Este botón no sirve para este archivo'});
+    t.addEventListener('mouseenter',function(){if(active&&!scene.classList.contains('drag')&&!demoing)setHot(t)});
+    t.addEventListener('mouseleave',function(){if(active&&!scene.classList.contains('drag')&&!demoing)setHot(null)})});
+
+  function reset(){timers.forEach(clearTimeout);timers=[];busy=false;demoing=false;hideGhost();cur.style.display='none';
+    scene.classList.remove('anim','isbig');disarm();jobs.innerHTML='';foot.textContent=FOOT0;say.innerHTML=SAY[1];
+    [].slice.call(list.querySelectorAll('.file.new')).forEach(function(n){n.remove()})}
+  function center(el){var r=el.getBoundingClientRect(),s=scene.getBoundingClientRect();return [r.left+r.width/2-s.left,r.top+r.height/2-s.top]}
+  function demo(){reset();demoing=true;
+    var f=list.querySelector('.file[data-name="paseo_murcia.mov"]'),t=document.querySelector('.tile[data-r="mute"]');
+    scene.scrollIntoView({block:'nearest'});
+    var a=center(f),b=center(t);
+    cur.style.display='block';place(cur,a[0],a[1]);
+    later(function(){arm(f);showGhost(f);place(ghost,a[0],a[1])},RM?100:700);
+    later(function(){place(ghost,a[0],a[1]);ghost.getBoundingClientRect();scene.classList.add('anim');ghost.getBoundingClientRect();
+      place(cur,b[0],b[1]);place(ghost,b[0],b[1])},RM?200:1300);
+    later(function(){setHot(t)},RM?300:2600);
+    later(function(){hideGhost();cur.style.display='none';scene.classList.remove('anim');
+      run(f,t,function(){demoing=false})},RM?500:3700)}
+  $('b-demo').addEventListener('click',demo);
+  $('b-reset').addEventListener('click',reset);
+  $('b-exp').addEventListener('click',function(){if(busy||demoing)return;disarm();scene.classList.add('isbig');say.innerHTML=SAY.big});
+  $('b-shrink').addEventListener('click',function(){scene.classList.remove('isbig');foot.textContent=FOOT0;say.innerHTML=SAY[1]});
+})();
+</script>
+</body>
+</html>
