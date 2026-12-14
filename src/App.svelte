@@ -1,55 +1,102 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, tick } from 'svelte';
+  import { applyLook } from './design/look.ts';
+  import { LANGUAGE_TAGS } from './i18n/index.ts';
+  import Settings from './screens/Settings.svelte';
+  import { ENTRIES, OPENING_ENTRY, type EntryId } from './shell/entries.ts';
+  import Sidebar from './shell/Sidebar.svelte';
+  import { Shell, type KeptChoices } from './shell/state.svelte.ts';
 
   // The codename is the same in every language, so it needs no translation.
+  // It is written here and nowhere else in the interface.
   const CODENAME = 'Mediapp';
 
   let version = $state('');
-  let heading: HTMLHeadingElement;
+  let shell = $state<Shell | null>(null);
+  let current = $state<EntryId>(OPENING_ENTRY);
+  let sidebar = $state<HTMLElement>();
 
-  // Ask the core for its version, show it, then tell the shell the text that
-  // was actually rendered. The shell puts it in the window title, which is how
-  // a test outside the app sees that the page loaded (S001-R1).
+  // The look and the page language follow the choices in effect, in one
+  // step each time they change (S002-R9, R13, R29).
+  $effect(() => {
+    if (!shell) return;
+    applyLook(document.documentElement, shell.colour, shell.theme);
+    document.documentElement.lang = LANGUAGE_TAGS[shell.language];
+  });
+
+  $effect(() => shell?.followSystem());
+
+  // Two frames, each raced with a short timer in case the engine pauses
+  // frames in a window that was never shown (plan 002, start-up step 4).
+  const frame = () =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 50);
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
   onMount(async () => {
     try {
       version = await invoke<string>('app_version');
     } catch (error) {
       console.error('The core did not report its version.', error);
-      return;
     }
-    await tick();
+    let kept: KeptChoices = {};
     try {
-      await invoke('app_ready', { text: heading.textContent });
+      kept = await invoke<KeptChoices>('shell_state');
+    } catch (error) {
+      console.error('The core did not report the kept choices; using the first-launch ones.', error);
+    }
+    shell = new Shell(kept, navigator.languages);
+    await tick();
+    await frame();
+    await frame();
+    focusCurrent();
+    // Without a version the shell is not told the page is ready: the title
+    // would be wrong (S001-R1). The core's safety net shows the window.
+    if (!version) return;
+    try {
+      await invoke('app_ready', { text: `${CODENAME} ${version}` });
     } catch (error) {
       console.error('The shell did not accept the ready signal.', error);
     }
   });
+
+  function focusCurrent() {
+    sidebar?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  }
+
+  function choose(id: EntryId) {
+    current = id;
+  }
 </script>
 
-<main>
-  <h1 bind:this={heading}>{CODENAME}{version ? ` ${version}` : ''}</h1>
-</main>
+{#if shell}
+  <div class="frame" bind:this={sidebar}>
+    <Sidebar entries={ENTRIES} {current} language={shell.language} codename={CODENAME} {version} onchoose={choose} />
+    <main class="content">
+      {#if current === 'settings'}
+        <Settings {shell} />
+      {/if}
+    </main>
+  </div>
+{/if}
 
 <style>
-  :global(html) {
-    color-scheme: light dark;
-    font-family: system-ui, sans-serif;
+  .frame {
+    display: flex;
+    min-height: var(--full-height);
+    /* base.css narrows the layout when large text leaves little room. */
+    container: frame / inline-size;
   }
 
-  :global(body) {
-    margin: 0;
-  }
-
-  main {
-    display: grid;
-    min-height: 100vh;
-    place-items: center;
-    margin: 0;
-  }
-
-  h1 {
-    font-size: 1.5rem;
-    font-weight: 600;
+  .content {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-page);
+    overflow-y: auto;
   }
 </style>
