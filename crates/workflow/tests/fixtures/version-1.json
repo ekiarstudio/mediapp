@@ -1,0 +1,97 @@
+{
+  "format": "mediapp-workflow",
+  "version": 1,
+  "readableBy": "0.1.0",
+  "name": "Two sizes of one video",
+  "inputs": [
+    {
+      "id": "clip",
+      "name": "Video",
+      "kind": "video",
+      "files": "one"
+    },
+    {
+      "id": "frames",
+      "name": "Pictures",
+      "kind": "image",
+      "files": "several"
+    },
+    {
+      "id": "title",
+      "name": "Title",
+      "kind": "text",
+      "default": "Holidays"
+    },
+    {
+      "id": "width",
+      "name": "Width",
+      "kind": "number",
+      "default": 1280
+    }
+  ],
+  "steps": [
+    {
+      "id": "small",
+      "capability": "video.resize",
+      "inputs": {
+        "video": {
+          "input": "clip"
+        }
+      },
+      "settings": {
+        "width": {
+          "input": "width"
+        }
+      }
+    },
+    {
+      "id": "large",
+      "capability": "video.resize",
+      "inputs": {
+        "video": {
+          "input": "clip"
+        }
+      },
+      "settings": {
+        "width": {
+          "value": 1920.5
+        }
+      }
+    },
+    {
+      "id": "joined",
+      "capability": "video.join",
+      "inputs": {
+        "first": {
+          "step": "small",
+          "result": "video"
+        },
+        "second": {
+          "step": "large",
+          "result": "video"
+        }
+      },
+      "settings": {
+        "label": {
+          "input": "title"
+        }
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "joined",
+      "from": {
+        "step": "joined",
+        "result": "video"
+      }
+    },
+    {
+      "id": "small",
+      "from": {
+        "step": "small",
+        "result": "video"
+      }
+    }
+  ]
+}

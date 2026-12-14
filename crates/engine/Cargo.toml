@@ -1,0 +1,32 @@
+[package]
+name = "mediapp-engine"
+description = "Mediapp engine contract, registry and job queue"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The steps that exist only for automated checks (S003-R30). Only the
+# dev-dependencies below turn it on, so a normal build never has it.
+test-steps = []
+
+[dependencies]
+mediapp-workflow = { path = "../workflow" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Lowers a child program's priority and ties it to the app (S003-R12, R29).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+mediapp-engine = { path = ".", features = ["test-steps"] }
+
+# A program that runs test steps as a separate process, as an engine
+# program would (S003-R12, R18, R22, R29). Never built without test-steps.
+[[bin]]
+name = "mediapp-test-step"
+path = "src/bin/mediapp-test-step.rs"
+required-features = ["test-steps"]

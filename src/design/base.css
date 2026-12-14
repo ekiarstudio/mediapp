@@ -69,6 +69,26 @@ button {
   }
 }
 
+/* Buttons that answer a question, such as the close question (S003-N3).
+   The main answer is drawn on the accent. */
+.button {
+  min-height: var(--target-size);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--colour-control-border);
+  border-radius: var(--radius-md);
+  background: var(--colour-surface-raised);
+  color: var(--colour-text);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.button.main {
+  border-color: var(--colour-accent);
+  background: var(--colour-accent);
+  color: var(--colour-on-accent);
+}
+
 /* Text for screen readers only: read aloud, not drawn. */
 .visually-hidden {
   position: absolute;

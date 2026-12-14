@@ -1,0 +1,31 @@
+//! The engine (spec 003): the contract every engine meets, the registry that
+//! holds which engine runs each capability, and the one job queue that runs
+//! workflows as jobs, with limits, progress, cancelling, retry, file
+//! reservation, the log, and the engine programs that run as separate
+//! processes.
+//!
+//! No async runtime: one scheduler thread owns the queue, and steps and file
+//! removal run on worker threads.
+
+mod child;
+mod contract;
+mod log;
+mod queue;
+mod registry;
+mod scheduler;
+mod submit;
+#[cfg(feature = "test-steps")]
+pub mod test_steps;
+
+pub use child::{ChildProgram, KILL_AFTER, end_all_programs};
+pub use contract::{
+    Engine, Outputs, Progress, Reason, ReserveError, StepContext, StepError, StepRun, Value,
+};
+pub use log::{CUT, LOG_FILE, LOG_LIMIT, Log, OLD_LOG_FILE, SECRET, TEXT_LIMIT};
+pub use mediapp_workflow as workflow;
+pub use queue::{
+    BatchId, BatchRecord, BatchSummary, Config, Event, Failure, JobId, JobRecord, JobState, Limits,
+    ProgressReport, Queue, RetryError, StepProgress, StepRecord, Submitted, limits_for,
+};
+pub use registry::Registry;
+pub use submit::SubmitError;

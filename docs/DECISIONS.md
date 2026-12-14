@@ -277,6 +277,28 @@ owners chose:
 
 Chosen by the owners in chat on 2026-12-14.
 
+### D-041 · Spec 003 approved (2026-12-14)
+
+The owners approved `specs/003-workflow-engine/spec.md` after one clarify
+review by Claude Fable 5.2, asking for the reviewed spec to be approved
+without a further round: every answer the review proposed was accepted as
+written. None of them reversed an answer the owners gave in the interview.
+
+### D-042 · Spec 003 amended from the plan reviews (2026-12-14)
+
+The two plan reviews raised three points the spec had to settle. The owners
+told the team to go ahead with the proposed answers without a further
+question: a setting a workflow leaves out takes its capability's default, the
+same for every engine (R1); only one input of a submission makes a batch
+(R9); and two stated fallbacks for macOS and Linux until those systems are
+released (N2).
+
+### D-043 · Plan 003 approved (2026-12-14)
+
+The owners approved `specs/003-workflow-engine/plan.md` after two reviews
+by different models (Claude Fable 5.2 and Claude Sonnet 5.5) and the changes
+those reviews brought, including the spec amendment of D-042.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)

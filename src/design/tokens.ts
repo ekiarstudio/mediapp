@@ -88,6 +88,17 @@ export const colours: Record<LookName, Record<ColourName, string>> = {
   },
 };
 
+// The shade behind a modal dialog, such as the close question (S003-N3):
+// the look's darkest tone, part transparent, so the page shows through
+// dimmed. It carries no text and marks no control, so it has no contrast
+// minimum; the dialog on it uses the pairs below.
+export const scrims: Record<LookName, string> = {
+  'violet-light': '#1d1b2e73',
+  'violet-dark': '#07060dbf',
+  'orange-light': '#2b1d1973',
+  'orange-dark': '#060403bf',
+};
+
 // Every pair of colours used together (S002-N1). "text" needs 4.5 to 1,
 // "large" (large text) and "non-text" (a control's boundary, the selected
 // mark, the focus mark) need 3 to 1.
@@ -105,6 +116,9 @@ export const pairs: Pair[] = [
   ]),
   { foreground: 'on-accent', background: 'accent', kind: 'text' },
 ];
+// The close question (S003-N3) is drawn from pairs already declared: text,
+// control borders, the accent and the focus mark on surface and
+// surface-raised, and on-accent text on the accent.
 
 // Values shared by the four looks. Sizes are in rem so they follow the
 // system's text size and display scaling (S002-R30).

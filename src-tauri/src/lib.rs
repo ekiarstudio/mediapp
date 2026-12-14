@@ -1,19 +1,25 @@
 //! The Mediapp desktop shell: one window, the user's kept choices and the
-//! window's place (specs 001 and 002).
+//! window's place (specs 001 and 002), the one job queue, and closing the
+//! app while it works (spec 003).
 
+pub mod closing;
 pub mod settings;
 pub mod window_place;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use mediapp_engine::{Config, Log, Queue, Registry};
 use serde::Serialize;
+use tauri::ipc::Channel;
 use tauri::{
-    LogicalSize, Manager, PhysicalPosition, PhysicalSize, Runtime, Theme, WebviewWindow,
-    WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, Theme,
+    WebviewWindow, WindowEvent,
 };
+
+use closing::{Answer, CloseAction, CloseNotice, Closing};
 
 use settings::{Choices, Colour, Language, Settings, ThemeChoice, WindowPlace};
 use window_place::{FIRST_SIZE, Place, Rect, Screen};
@@ -114,6 +120,60 @@ fn show<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.set_focus();
 }
 
+/// Registers the channel the core opens and updates the close question on
+/// (S003-R25). App commands need no capability file; events would.
+#[tauri::command]
+fn close_watch(channel: Channel<CloseNotice>, closing: tauri::State<'_, Arc<Closing>>) {
+    closing.watch(move |notice| {
+        if let Err(error) = channel.send(notice) {
+            eprintln!("The close question could not be sent: {error}");
+        }
+    });
+}
+
+/// The interface reports the close question on screen (S003-R26).
+#[tauri::command]
+fn close_question_shown(closing: tauri::State<'_, Arc<Closing>>) {
+    closing.question_shown(Instant::now());
+}
+
+/// The user's answer to the close question: `quit` or `keep` (S003-R25,
+/// R26).
+#[tauri::command]
+fn close_answer<R: Runtime>(
+    app: AppHandle<R>,
+    answer: Answer,
+    closing: tauri::State<'_, Arc<Closing>>,
+) {
+    if closing.answer(answer, Instant::now()) == CloseAction::Quit {
+        quit(app, Arc::clone(&closing));
+    }
+}
+
+/// Cancels every job and ends every engine program off the window's
+/// thread, then exits; within 3 seconds in all (S003-R26).
+fn quit<R: Runtime>(app: AppHandle<R>, closing: Arc<Closing>) {
+    let spawned = std::thread::Builder::new()
+        .name("mediapp-quit".into())
+        .spawn(move || {
+            closing.shut_down(closing::QUIT_WAIT);
+            app.exit(0);
+        });
+    if let Err(error) = spawned {
+        eprintln!("Quitting could not start its thread: {error}");
+    }
+}
+
+/// Restores, shows and focuses the window, so the close question is seen
+/// (S003-R25).
+fn bring_forward<R: Runtime>(window: &WebviewWindow<R>) {
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 /// Adds the app's commands to a builder, so tests use the same list as the
 /// app.
 pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
@@ -122,7 +182,10 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         app_ready,
         shell_state,
         save_choices,
-        set_title_bar_theme
+        set_title_bar_theme,
+        close_watch,
+        close_question_shown,
+        close_answer
     ])
 }
 
@@ -387,23 +450,54 @@ fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
                 *last = Some(place);
             }
         }
-        WindowEvent::CloseRequested { .. } => {
+        WindowEvent::CloseRequested { api, .. } => {
             if let Some(place) = normal_place(&webview, &shell)
                 && let Err(error) = settings::save_window(&shell.settings, &shell.dir, place)
             {
                 eprintln!("The window place could not be saved: {error}");
+            }
+            // With jobs waiting or running, the user is asked first
+            // (S003-R25 to R27).
+            if let Some(closing) = webview.try_state::<Arc<Closing>>() {
+                match closing.close_requested(Instant::now(), || bring_forward(&webview)) {
+                    CloseAction::Close => {}
+                    CloseAction::Quit => {
+                        api.prevent_close();
+                        quit(webview.app_handle().clone(), Arc::clone(&closing));
+                    }
+                    CloseAction::Ask(_) | CloseAction::BringForward | CloseAction::Nothing => {
+                        api.prevent_close();
+                    }
+                }
             }
         }
         _ => {}
     }
 }
 
-/// Starts the app. It exits when its window is closed (S001-R2).
+/// The folder of the engine's log, inside the settings folder, so that
+/// `MEDIAPP_CONFIG_DIR` moves it too (S003-R23).
+const LOG_FOLDER: &str = "logs";
+
+/// Starts the app. It exits when its window is closed (S001-R2), after
+/// asking when jobs are waiting or running (S003-R25).
 pub fn run() {
-    with_commands(tauri::Builder::default())
+    let app = with_commands(tauri::Builder::default())
         .setup(|app| {
             let local = app.path().app_local_data_dir()?;
             let dir = settings::settings_dir(std::env::var_os(settings::DIR_OVERRIDE), local);
+            // The one job queue (article IV). No engine is registered yet:
+            // the first comes with spec 005.
+            let queue = Queue::start(
+                Registry::new(),
+                Config {
+                    log: Some(Arc::new(Log::new(dir.join(LOG_FOLDER)))),
+                    ..Config::default()
+                },
+            );
+            let closing = Closing::new(Arc::new(queue));
+            closing.follow();
+            app.manage(closing);
             let settings = Settings::load(&dir);
             let kept = settings.window;
             // The title bar starts in the kept theme (S002-R10); this also
@@ -438,8 +532,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(on_window_event)
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("the app could not start");
+    app.run(|app, event| {
+        // Every exit passes here, the end of the session included: every
+        // job is cancelled and its files removed, without asking (S003-R29,
+        // R31).
+        if let RunEvent::Exit = event
+            && let Some(closing) = app.try_state::<Arc<Closing>>()
+        {
+            closing.on_exit();
+        }
+    });
 }
 
 #[cfg(test)]

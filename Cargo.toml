@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri"]
+members = ["src-tauri", "crates/*"]
 resolver = "3"
 
 # The app's version is written here and nowhere else (S001-R3). Every crate
