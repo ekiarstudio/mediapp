@@ -104,6 +104,14 @@ public static class MediappTestWindows {
     Aware();
     foreach (var window in Visible(pid)) ShowWindow(window.Key, command);
   }
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, out Rect rect, uint winIni);
+  // "left,top,right,bottom" of the main screen's usable area, in real pixels.
+  public static string WorkArea() {
+    Aware();
+    Rect rect;
+    SystemParametersInfo(0x30, 0, out rect, 0);
+    return rect.Left + "," + rect.Top + "," + rect.Right + "," + rect.Bottom;
+  }
   public static int Close(uint pid) {
     var windows = Visible(pid);
     foreach (var window in windows) PostMessage(window.Key, 0x0010, IntPtr.Zero, IntPtr.Zero);
@@ -184,6 +192,15 @@ export function windowPlace(pid: number): WindowPlaceSeen | null {
 }
 
 /** Moves and resizes the visible window, in real pixels, as a person would. */
+/** The main screen's usable area, in real pixels. */
+export function workArea(): { left: number; top: number; width: number; height: number } {
+  const [left, top, right, bottom] = powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::WorkArea()`, 60_000)
+    .trim()
+    .split(',')
+    .map(Number);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 export function moveWindow(pid: number, x: number, y: number, width: number, height: number): void {
   powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::Move(${pid}, ${x}, ${y}, ${width}, ${height})`, 60_000);
 }
