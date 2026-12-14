@@ -4,6 +4,8 @@ dist/
 target/
 # Written by tauri-build on every build
 src-tauri/gen/
+# The pinned FFmpeg build, fetched by scripts/ffmpeg.mjs (S005-R2)
+third_party/ffmpeg/
 
 # Editors and systems
 .DS_Store

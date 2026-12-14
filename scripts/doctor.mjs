@@ -287,5 +287,17 @@ export function formatReport({ ok, results }) {
 if (isMain(import.meta)) {
   const result = checkTools({ licenses: process.argv.includes('--licenses') });
   console.log(formatReport(result));
+  // The pinned FFmpeg build (S005-R2) is fetched by the setup after the npm
+  // packages, so here it is only reported, never a reason to stop. Before
+  // npm ci, the script cannot load and nothing is said.
+  try {
+    const { ffmpegStatus } = await import('./ffmpeg.mjs');
+    const status = ffmpegStatus();
+    if (status === 'missing') console.log('  NOTE     FFmpeg is not fetched yet. Run: node scripts/ffmpeg.mjs');
+    if (status === 'differs')
+      console.log('  NOTE     FFmpeg in third_party/ffmpeg differs from its record. Run: node scripts/ffmpeg.mjs');
+  } catch {
+    // smol-toml is not installed yet.
+  }
   process.exitCode = result.ok ? 0 : 1;
 }

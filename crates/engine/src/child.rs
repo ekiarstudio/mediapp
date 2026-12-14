@@ -2,8 +2,9 @@
 //!
 //! Known limit: a cancelled step ends only its own program. A program that
 //! program started keeps running until the app ends, when the job object or
-//! the closed input ends it. Real engines with helper programs (spec 005)
-//! need a job object per step first.
+//! the closed input ends it. Real engines with helper programs need a job
+//! object per step first. FFmpeg and ffprobe (spec 005) start no programs of
+//! their own, so the limit does not affect them.
 //!
 //! Every engine program is started through [`ChildProgram`], which:
 //!
@@ -45,6 +46,16 @@
 //! output ends before it gave a result or an error, fails the step with
 //! "the engine stopped" (R22). A line the app cannot read fails the step
 //! with "other".
+//!
+//! # Raw mode
+//!
+//! A program that was not written for the app, such as FFmpeg (spec 005),
+//! is run with [`ChildProgram::run_raw`]: each line of its output is handed
+//! to the step as it is, and the step reads the outcome from the exit
+//! status and the end of the error output. A cancel ends it as in the line
+//! protocol: its input is closed, and it is ended by force [`KILL_AFTER`]
+//! later and reaped before the step returns, so its unfinished files can be
+//! removed at once.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -108,6 +119,14 @@ pub struct ChildProgram {
     errors: Arc<Mutex<Vec<u8>>>,
     errors_read: Receiver<()>,
     ended: bool,
+}
+
+/// How a program run in raw mode ended by itself.
+#[derive(Debug)]
+pub struct RawEnd {
+    pub status: ExitStatus,
+    /// The end of its error output, at most 64 KB, as text.
+    pub errors: String,
 }
 
 /// How a program ended once the app asked it to stop.
@@ -244,6 +263,80 @@ impl ChildProgram {
         Err(self.stopped(&ended))
     }
 
+    /// Runs a program that does not speak the line protocol: hands each
+    /// line of its output to `on_line` until it exits, then gives its exit
+    /// status and the end of its error output. If the step is cancelled,
+    /// the program is asked to stop, ended by force if it has not within
+    /// 300 ms, reaped, and the step's cancel is returned.
+    pub fn run_raw(mut self, mut on_line: impl FnMut(&str)) -> Result<RawEnd, StepError> {
+        let mut output_open = true;
+        let mut status: Option<ExitStatus> = None;
+        let mut exited_at: Option<Instant> = None;
+        loop {
+            if self.cx.cancelled() {
+                self.stop();
+                return Err(StepError::cancelled());
+            }
+            if output_open {
+                match self.lines.recv_timeout(POLL) {
+                    Ok(line) => {
+                        on_line(&line);
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => output_open = false,
+                }
+            } else {
+                thread::sleep(Duration::from_millis(5));
+            }
+            match exited_at {
+                None => {
+                    if let Ok(Some(ended)) = self.child.try_wait() {
+                        status = Some(ended);
+                        exited_at = Some(Instant::now());
+                        if !output_open {
+                            break;
+                        }
+                    }
+                }
+                // A program that started one of its own may have exited
+                // while that one still holds its output open.
+                Some(at) if !output_open || at.elapsed() >= DRAIN => break,
+                Some(_) => {}
+            }
+        }
+        while let Ok(line) = self.lines.try_recv() {
+            on_line(&line);
+        }
+        let status = match status {
+            Some(status) => status,
+            None => self.child.wait().map_err(|error| {
+                StepError::new(
+                    Reason::Other,
+                    format!("the engine program could not be waited for: {error}"),
+                )
+            })?,
+        };
+        self.ended = true;
+        drop(self.input.take());
+        Ok(RawEnd {
+            status,
+            errors: self.error_tail(),
+        })
+    }
+
+    /// The end of the program's error output, once it has been read or
+    /// after a short wait.
+    fn error_tail(&self) -> String {
+        // Give the reader a moment to take the last of the error output.
+        let _ = self.errors_read.recv_timeout(DRAIN);
+        let errors = self
+            .errors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        String::from_utf8_lossy(&errors).trim().to_owned()
+    }
+
     /// Reserves a file the program asked for, and answers it.
     fn reserve(&mut self, path: PathBuf) {
         let shown = path.to_string_lossy().into_owned();
@@ -263,18 +356,11 @@ impl ChildProgram {
     /// The failure of a program that stopped before giving a result, with
     /// the end of its error output.
     fn stopped(&self, ended: &Ended) -> StepError {
-        // Give the reader a moment to take the last of the error output.
-        let _ = self.errors_read.recv_timeout(DRAIN);
-        let errors = self
-            .errors
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let errors = String::from_utf8_lossy(&errors);
-        let errors = errors.trim();
+        let errors = self.error_tail();
         let mut text = format!("the engine program stopped before giving a result ({ended})");
         if !errors.is_empty() {
             text.push_str(": ");
-            text.push_str(errors);
+            text.push_str(&errors);
         }
         StepError::new(Reason::EngineStopped, text)
     }

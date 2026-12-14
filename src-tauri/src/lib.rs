@@ -1,6 +1,6 @@
 //! The Mediapp desktop shell: one window, the user's kept choices and the
 //! window's place (specs 001 and 002), the one job queue, and closing the
-//! app while it works (spec 003).
+//! app while it works (spec 003), with the FFmpeg engine (spec 005).
 
 pub mod closing;
 pub mod settings;
@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mediapp_engine::{Config, Log, Queue, Registry};
+use mediapp_ffmpeg::FfmpegEngine;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{
@@ -475,6 +476,14 @@ fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
     }
 }
 
+/// The registry of every engine the app has. The FFmpeg engine checks its
+/// programs on a thread of its own, so this never waits (S005-R3).
+pub fn engines() -> Registry {
+    let mut registry = Registry::new();
+    registry.register(Arc::new(FfmpegEngine::start()));
+    registry
+}
+
 /// The folder of the engine's log, inside the settings folder, so that
 /// `MEDIAPP_CONFIG_DIR` moves it too (S003-R23).
 const LOG_FOLDER: &str = "logs";
@@ -486,10 +495,9 @@ pub fn run() {
         .setup(|app| {
             let local = app.path().app_local_data_dir()?;
             let dir = settings::settings_dir(std::env::var_os(settings::DIR_OVERRIDE), local);
-            // The one job queue (article IV). No engine is registered yet:
-            // the first comes with spec 005.
+            // The one job queue (article IV), with every engine.
             let queue = Queue::start(
-                Registry::new(),
+                engines(),
                 Config {
                     log: Some(Arc::new(Log::new(dir.join(LOG_FOLDER)))),
                     ..Config::default()
@@ -616,6 +624,16 @@ mod tests {
         .expect("app_version answers");
         let answer: String = response.deserialize().expect("a string");
         assert_eq!(answer, workspace_version());
+    }
+
+    #[test]
+    fn s005_r5_app_registers_ffmpeg_engine() {
+        let started = Instant::now();
+        let registry = engines();
+        // The programs are checked in the background: starting never waits.
+        assert!(started.elapsed() < Duration::from_secs(1));
+        let ids: Vec<&str> = registry.capability_ids().collect();
+        assert_eq!(ids, ["media.convert", "media.probe"]);
     }
 
     #[test]

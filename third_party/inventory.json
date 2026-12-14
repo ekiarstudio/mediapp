@@ -3323,5 +3323,13 @@
       "use": "shipped"
     }
   ],
-  "binaries": []
+  "binaries": [
+    {
+      "name": "ffmpeg",
+      "version": "8.1.4-24-ge1b5b997de",
+      "licence": "GPL-3.0-or-later",
+      "source": "https://github.com/FFmpeg/FFmpeg/archive/e1b5b997dee0661170964a965341a55672c39dcf.tar.gz",
+      "build_scripts": "https://github.com/BtbN/FFmpeg-Builds/tree/572b5a81cf03f3b5cee8763e21d8bac1201edf0b"
+    }
+  ]
 }

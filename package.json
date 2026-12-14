@@ -12,7 +12,7 @@
     "check": "npm run interface:build && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && svelte-check --fail-on-warnings && prettier --check .",
     "test": "node scripts/build-for-tests.mjs && cargo test --workspace --locked && vitest run && node scripts/check-specs.mjs",
     "test:offline": "node scripts/test-offline.mjs",
-    "build": "npm run interface:build && node scripts/check-licenses.mjs --bundle && node scripts/remove-source-maps.mjs && tauri build --no-bundle --ci",
+    "build": "npm run interface:build && node scripts/check-licenses.mjs --bundle && node scripts/remove-source-maps.mjs && tauri build --no-bundle --ci && node scripts/ffmpeg.mjs --copy target/release/ffmpeg",
     "specs": "node scripts/check-specs.mjs",
     "licenses": "node scripts/doctor.mjs --licenses && node scripts/inventory.mjs && node scripts/check-licenses.mjs && cargo deny --locked check licenses",
     "doctor": "node scripts/doctor.mjs",

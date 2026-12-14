@@ -1595,6 +1595,7 @@ name = "mediapp"
 version = "0.1.0"
 dependencies = [
  "mediapp-engine",
+ "mediapp-ffmpeg",
  "serde",
  "serde_json",
  "tauri",
@@ -1610,6 +1611,17 @@ dependencies = [
  "mediapp-workflow",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mediapp-ffmpeg"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "mediapp-engine",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

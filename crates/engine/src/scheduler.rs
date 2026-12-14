@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use mediapp_workflow::{Source, Work, Workflow};
 
 use crate::contract::StepShared;
+use crate::output::{self, Scope};
 use crate::queue::{
     BatchId, BatchRecord, BatchSummary, Config, Event, Failure, JobId, JobRecord, JobState,
     ProgressReport, RetryError, StepProgress, StepRecord, Submitted,
@@ -42,6 +43,8 @@ pub(crate) enum Message {
     },
     Retry {
         job: JobId,
+        /// Used in place of the job's own destination.
+        destination: Option<PathBuf>,
         reply: Sender<Result<JobId, RetryError>>,
     },
     Jobs {
@@ -78,6 +81,8 @@ pub(crate) enum Message {
 pub(crate) struct NewJob {
     pub(crate) workflow: Arc<Workflow>,
     pub(crate) values: Arc<BTreeMap<String, Value>>,
+    pub(crate) source: Option<PathBuf>,
+    pub(crate) destination: Option<PathBuf>,
     pub(crate) plan: Arc<Plan>,
     pub(crate) registry: Arc<Registry>,
 }
@@ -124,8 +129,12 @@ struct Job {
     retry_of: Option<JobId>,
     workflow: Arc<Workflow>,
     values: Arc<BTreeMap<String, Value>>,
+    source: Option<PathBuf>,
+    destination: Option<PathBuf>,
     plan: Arc<Plan>,
     registry: Arc<Registry>,
+    /// The suffix each step has used for its outputs' names (S004-R2).
+    suffixes: Arc<Mutex<BTreeMap<String, String>>>,
     slots: Vec<Slot>,
     times: Vec<StepTimes>,
     /// Every file the job's steps reserved and that is not removed yet.
@@ -162,6 +171,8 @@ impl Job {
             state: self.state,
             workflow: Arc::clone(&self.workflow),
             values: Arc::clone(&self.values),
+            source: self.source.clone(),
+            destination: self.destination.clone(),
             results: self.results.clone(),
             failure: self.failure.clone(),
             added_at: self.added_at,
@@ -315,8 +326,12 @@ impl Scheduler {
                 let count = jobs.into_iter().filter(|job| self.cancel(*job)).count();
                 let _ = reply.send(count);
             }
-            Message::Retry { job, reply } => {
-                let _ = reply.send(self.retry(job));
+            Message::Retry {
+                job,
+                destination,
+                reply,
+            } => {
+                let _ = reply.send(self.retry(job, destination));
             }
             Message::Jobs { reply } => {
                 let _ = reply.send(self.jobs.values().map(Job::record).collect());
@@ -384,8 +399,11 @@ impl Scheduler {
                     retry_of,
                     workflow: new.workflow,
                     values: new.values,
+                    source: new.source,
+                    destination: new.destination,
                     plan: new.plan,
                     registry: new.registry,
+                    suffixes: Arc::default(),
                     slots,
                     times,
                     files: Arc::default(),
@@ -469,7 +487,20 @@ impl Scheduler {
             );
         }
 
-        let cx = StepContext::new(shared, Arc::clone(&job.files));
+        let cx = StepContext::new(shared, Arc::clone(&job.files)).with_scope(Scope {
+            step: run.step.clone(),
+            source: job.source.clone(),
+            destination: job.destination.clone(),
+            inputs: Arc::new(
+                job.values
+                    .values()
+                    .flat_map(|value| value.paths().iter().map(|path| output::absolute(path)))
+                    .collect(),
+            ),
+            ancestors: planned.ancestors.clone(),
+            suffixes: Arc::clone(&job.suffixes),
+            feeds_only: !planned.is_final,
+        });
         let sender = self.shared.sender.clone();
         let started = thread::Builder::new()
             .name("mediapp-step".into())
@@ -719,17 +750,20 @@ impl Scheduler {
 
     /// A failed or cancelled job is added again, alone, at the end of the
     /// queue, checked against the engines set now (S003-R20).
-    fn retry(&mut self, id: JobId) -> Result<JobId, RetryError> {
+    fn retry(&mut self, id: JobId, destination: Option<PathBuf>) -> Result<JobId, RetryError> {
         let job = self.jobs.get(&id).ok_or(RetryError::NoSuchJob)?;
         if !matches!(job.state, JobState::Failed | JobState::Cancelled) {
             return Err(RetryError::NotFailedOrCancelled(job.state));
         }
         let registry = Arc::clone(&lock(&self.registry));
-        let (plan, mut values) =
+        let (plan, mut prepared) =
             prepare(&job.workflow, &job.values, &registry).map_err(RetryError::Refused)?;
         let new = NewJob {
             workflow: Arc::clone(&job.workflow),
-            values: Arc::new(values.pop().unwrap_or_default()),
+            values: Arc::new(prepared.pop().map(|job| job.values).unwrap_or_default()),
+            // The same source, even for a job made from a batch's file.
+            source: job.source.clone(),
+            destination: destination.or_else(|| job.destination.clone()),
             plan: Arc::new(plan),
             registry,
         };
@@ -854,6 +888,9 @@ fn step_run(job: &Job, step: usize) -> Result<StepRun, StepError> {
         capability: planned.capability.clone(),
         inputs,
         settings: planned.settings.clone(),
+        source: job.source.clone(),
+        destination: job.destination.clone(),
+        is_final: planned.is_final,
     })
 }
 

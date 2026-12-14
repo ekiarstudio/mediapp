@@ -1,0 +1,368 @@
+//! The FFmpeg engine (spec 005): the capabilities `media.probe` and
+//! `media.convert`, run by the FFmpeg build bundled with the app.
+//!
+//! - Finding the program: [`locate`] (S005-R1, N2). Windows uses the copy
+//!   in the `ffmpeg` folder beside the app's executable and never one found
+//!   on `PATH`; debug builds and tests also use the repository's copy, or
+//!   the folder `MEDIAPP_FFMPEG_DIR` names.
+//! - Checking it: at start, on a thread of its own, so that no submission
+//!   waits; until the check ends, and if it fails, both capabilities are
+//!   unavailable with the reason (S005-R3).
+//! - Running it: through the engine's child helper in raw mode, below
+//!   normal priority, with no window, tied to the app, and stopped by force
+//!   on a cancel (S005-R7, R9). FFmpeg is started with `-nostdin`, so a
+//!   cancel always ends it by force, 300 ms after it is asked to stop.
+//! - Local files only: every input is an absolute `file:` path read with
+//!   `-protocol_whitelist file`, and the image sequence reader is told
+//!   `-pattern_type none` (S005-R11).
+//! - Threads: each run gets an equal share of the processors among the
+//!   processor steps the queue runs at once.
+
+mod convert;
+mod locate;
+mod probe;
+mod space;
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use mediapp_engine::workflow::{
+    CapabilityDescription, Files, Kind, Literal, Port, SettingDescription, SettingType, Unavailable,
+};
+use mediapp_engine::{Engine, Limits, Outputs, Reason, StepContext, StepError, StepRun, Value};
+
+pub use convert::{FORMATS, allowed, classify, progress_of};
+pub use locate::{
+    BUNDLED_FOLDER, Expect, OVERRIDE_VAR, Pinned, Programs, Search, check, has_encoder, locate,
+    pinned, reported_version, version_matches,
+};
+pub use probe::{InputKind, MediaInfo, StreamInfo};
+
+/// The capability that reads what a media file holds (S005-R4).
+pub const PROBE: &str = "media.probe";
+
+/// The capability that converts a file to another container (S005-R5).
+pub const CONVERT: &str = "media.convert";
+
+/// The reason given while the programs are still being checked.
+pub const CHECKING: &str = "FFmpeg is still being checked; try again in a moment";
+
+/// The threads one FFmpeg run gets: the processors shared equally among
+/// the processor steps the queue runs at once, at least one.
+pub fn threads_for(logical_processors: usize, limits: &Limits) -> usize {
+    (logical_processors / limits.processor.max(1)).max(1)
+}
+
+/// Where the programs check stands.
+#[derive(Clone, Debug)]
+enum State {
+    Checking,
+    Ready(Programs),
+    Unavailable(String),
+}
+
+#[derive(Debug)]
+struct Shared {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// The FFmpeg engine.
+pub struct FfmpegEngine {
+    capabilities: Vec<CapabilityDescription>,
+    shared: Arc<Shared>,
+    threads: usize,
+}
+
+impl FfmpegEngine {
+    /// The engine as the app runs it: it looks where this app looks, expects
+    /// what this system needs, and shares this computer's processors.
+    pub fn start() -> FfmpegEngine {
+        let logical = thread::available_parallelism().map_or(1, |count| count.get());
+        FfmpegEngine::with(
+            Search::this_app(),
+            Expect::this_system(),
+            threads_for(logical, &Limits::for_this_computer()),
+        )
+    }
+
+    /// An engine that looks and checks as told. The check starts at once on
+    /// a thread of its own.
+    pub fn with(search: Search, expect: Expect, threads: usize) -> FfmpegEngine {
+        FfmpegEngine::checked_by(threads, move || {
+            let programs = locate(&search)?;
+            check(&programs, &expect)?;
+            Ok(programs)
+        })
+    }
+
+    fn checked_by(
+        threads: usize,
+        check: impl FnOnce() -> Result<Programs, String> + Send + 'static,
+    ) -> FfmpegEngine {
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State::Checking),
+            changed: Condvar::new(),
+        });
+        let checker = Arc::clone(&shared);
+        let started = thread::Builder::new()
+            .name("mediapp-ffmpeg-check".into())
+            .spawn(move || {
+                let state = match check() {
+                    Ok(programs) => State::Ready(programs),
+                    Err(why) => State::Unavailable(why),
+                };
+                *checker.state() = state;
+                checker.changed.notify_all();
+            });
+        if let Err(error) = started {
+            *shared.state() = State::Unavailable(format!("FFmpeg could not be checked: {error}"));
+        }
+        FfmpegEngine {
+            capabilities: descriptions(),
+            shared,
+            threads: threads.max(1),
+        }
+    }
+
+    /// The threads each run gets.
+    pub fn threads(&self) -> usize {
+        self.threads
+    }
+
+    /// The programs, once the check has found them right.
+    pub fn programs(&self) -> Result<Programs, Unavailable> {
+        match &*self.shared.state() {
+            State::Ready(programs) => Ok(programs.clone()),
+            State::Checking => Err(Unavailable {
+                reason: CHECKING.into(),
+            }),
+            State::Unavailable(why) => Err(Unavailable {
+                reason: why.clone(),
+            }),
+        }
+    }
+
+    /// Waits until the check has ended, at most `within`, and gives what
+    /// [`FfmpegEngine::programs`] gives then.
+    pub fn wait_checked(&self, within: Duration) -> Result<Programs, Unavailable> {
+        let deadline = Instant::now() + within;
+        let mut state = self.shared.state();
+        while matches!(*state, State::Checking) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            state = self
+                .shared
+                .changed
+                .wait_timeout(state, left)
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
+        }
+        drop(state);
+        self.programs()
+    }
+}
+
+fn descriptions() -> Vec<CapabilityDescription> {
+    // The workflow format gives a port one kind; "video" stands for any
+    // media file here: a video, an animation, an image or sound.
+    let media = |name: &str| Port::file(name, Kind::Video, Files::One);
+
+    let mut probe = CapabilityDescription::new(PROBE);
+    probe.inputs = vec![media("file")];
+    probe.results = vec![Port::value("info", Kind::Text)];
+
+    let mut convert = CapabilityDescription::new(CONVERT);
+    convert.inputs = vec![media("file")];
+    convert.results = vec![media("file")];
+    convert.settings = vec![SettingDescription {
+        name: "format".into(),
+        value: SettingType::Text {
+            one_of: Some(FORMATS.iter().map(|format| (*format).to_owned()).collect()),
+        },
+        default: Literal::Text(FORMATS[0].into()),
+        secret: false,
+    }];
+    vec![probe, convert]
+}
+
+impl Engine for FfmpegEngine {
+    fn capabilities(&self) -> &[CapabilityDescription] {
+        &self.capabilities
+    }
+
+    fn available(&self, _capability: &str) -> Result<(), Unavailable> {
+        self.programs().map(|_| ())
+    }
+
+    fn run(&self, step: &StepRun, cx: &StepContext) -> Result<Outputs, StepError> {
+        let programs = self
+            .programs()
+            .map_err(|unavailable| StepError::new(Reason::Other, unavailable.reason))?;
+        let input = input_file(step)?;
+        match step.capability.as_str() {
+            PROBE => {
+                let info = probe::probe(&programs, &input, cx)?;
+                let json = serde_json::to_string(&info).map_err(|error| {
+                    StepError::new(
+                        Reason::Other,
+                        format!("the answer cannot be written: {error}"),
+                    )
+                })?;
+                Ok(BTreeMap::from([("info".to_owned(), Value::Text(json))]))
+            }
+            CONVERT => {
+                let path = convert::run(&programs, self.threads, step, cx, &input)?;
+                Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]))
+            }
+            other => Err(StepError::new(
+                Reason::Other,
+                format!("the FFmpeg engine does not run {other}"),
+            )),
+        }
+    }
+}
+
+/// The step's input file, as an absolute path, checked before any program
+/// runs: a missing file is "file not found", one that cannot be opened or
+/// is not a file is "file cannot be read" (S005-R8).
+fn input_file(step: &StepRun) -> Result<PathBuf, StepError> {
+    let Some(Value::File(given)) = step.inputs.get("file") else {
+        return Err(StepError::new(Reason::Other, "the step was given no file"));
+    };
+    let path = std::path::absolute(given).map_err(|error| {
+        StepError::new(Reason::of_read(&error), format!("{error}")).with_file(given)
+    })?;
+    let opened = File::open(&path).and_then(|file| file.metadata());
+    match opened {
+        Ok(metadata) if metadata.is_file() => Ok(path),
+        Ok(_) => Err(
+            StepError::new(Reason::CannotRead, "file cannot be read: it is not a file")
+                .with_file(path),
+        ),
+        Err(error) => {
+            let reason = Reason::of_read(&error);
+            let what = match reason {
+                Reason::FileNotFound => "file not found",
+                _ => "file cannot be read",
+            };
+            Err(StepError::new(reason, format!("{what}: {error}")).with_file(path))
+        }
+    }
+}
+
+/// A path as FFmpeg's `file:` URL, made absolute, so that a name that
+/// starts with `-` or holds `:` is never read as an option or a protocol
+/// (S005-R11).
+fn file_url(path: &Path) -> OsString {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut url = OsString::from("file:");
+    url.push(path.as_os_str());
+    url
+}
+
+/// The input options that keep a run to local files, and for the image
+/// sequence reader, to the name as it is (S005-R11).
+fn protect_input(args: &mut Vec<OsString>, image_sequence: bool) {
+    args.push("-protocol_whitelist".into());
+    args.push("file".into());
+    if image_sequence {
+        args.push("-pattern_type".into());
+        args.push("none".into());
+    }
+}
+
+/// Starts a program the way engine programs are started: below normal
+/// priority and with no window (S005-R9), for the brief runs of the check.
+fn quiet(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    fn programs() -> Programs {
+        Programs {
+            ffmpeg: PathBuf::from("ffmpeg"),
+            ffprobe: PathBuf::from("ffprobe"),
+        }
+    }
+
+    #[test]
+    fn s005_r3_check_runs_in_background() {
+        let (release, gate) = mpsc::channel::<()>();
+        let engine = FfmpegEngine::checked_by(1, move || {
+            let _ = gate.recv();
+            Ok(programs())
+        });
+        // The check has not ended, and asking does not wait for it.
+        let asked = Instant::now();
+        let answer = engine.available(CONVERT);
+        assert!(asked.elapsed() < Duration::from_millis(50));
+        assert_eq!(
+            answer,
+            Err(Unavailable {
+                reason: CHECKING.into()
+            })
+        );
+        release.send(()).unwrap();
+        assert_eq!(engine.wait_checked(Duration::from_secs(5)), Ok(programs()));
+        assert_eq!(engine.available(PROBE), Ok(()));
+    }
+
+    #[test]
+    fn s005_r3_failed_check_gives_its_reason() {
+        let engine = FfmpegEngine::checked_by(1, || Err("FFmpeg was not found".into()));
+        let unavailable = engine.wait_checked(Duration::from_secs(5)).unwrap_err();
+        assert_eq!(unavailable.reason, "FFmpeg was not found");
+        assert_eq!(engine.available(CONVERT), Err(unavailable));
+    }
+
+    #[test]
+    fn s005_r9_threads_capped_by_processor_limit() {
+        let limits = mediapp_engine::limits_for(16);
+        assert_eq!(threads_for(16, &limits), 2);
+        assert_eq!(threads_for(1, &mediapp_engine::limits_for(1)), 1);
+        let one = Limits {
+            processor: 1,
+            graphics: 1,
+            network: 1,
+        };
+        assert_eq!(threads_for(8, &one), 8);
+    }
+
+    #[test]
+    fn s005_r11_file_url_is_absolute() {
+        let url = file_url(Path::new("-clip.mp4"));
+        let text = url.to_string_lossy();
+        let path = text.strip_prefix("file:").unwrap();
+        assert!(Path::new(path).is_absolute(), "{text}");
+        assert!(path.ends_with("-clip.mp4"));
+    }
+}

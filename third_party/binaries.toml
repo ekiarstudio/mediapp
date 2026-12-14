@@ -1,17 +1,35 @@
 # Bundled binaries (S001-R16): every program the app ships that is not built
 # from this repository's code. Written by hand; scripts/inventory.mjs copies
-# name, version, licence and source into third_party/inventory.json.
-# Empty for now: spec 005 adds FFmpeg.
+# name, version, licence and source into third_party/inventory.json, and
+# scripts/ffmpeg.mjs fetches and checks the files listed here (S005-R2).
 #
-# One [[binary]] table per binary. Example (not a real entry):
-#
-# [[binary]]
-# name = "ffmpeg"
-# version = "8.0.1"
-# licence = "LGPL-2.1-or-later"
-# upstream = "https://ffmpeg.org"
-# source = "https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz"
-# build_flags = "--disable-gpl --disable-nonfree"
-# files = [
-#   { path = "ffmpeg.exe", sha256 = "<hash>" },
-# ]
+# One [[binary]] table per binary.
+
+# FFmpeg (spec 005, D-036, D-044): a GPL build with x264 and x265, the
+# win64-gpl-shared zip of BtbN FFmpeg-Builds, dated autobuild release
+# autobuild-2026-12-14-12-45 (build scripts at commit 572b5a81cf03). It is
+# built from FFmpeg's release/8.1 branch at commit e1b5b997de (n8.1.4-24).
+# build_flags is the configure line that `ffmpeg -version` prints; `ffmpeg
+# -encoders` lists libx264, libx264rgb and libx265. Only ffmpeg.exe,
+# ffprobe.exe and the DLLs they load are kept, not ffplay.exe.
+[[binary]]
+name = "ffmpeg"
+version = "8.1.4-24-ge1b5b997de"
+licence = "GPL-3.0-or-later"
+upstream = "https://ffmpeg.org"
+source = "https://github.com/FFmpeg/FFmpeg/archive/e1b5b997dee0661170964a965341a55672c39dcf.tar.gz"
+build_scripts = "https://github.com/BtbN/FFmpeg-Builds/tree/572b5a81cf03f3b5cee8763e21d8bac1201edf0b"
+platform = "windows-x86_64"
+build_flags = "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-gpl --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --disable-libxcb --disable-xlib --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libshaderc --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --enable-avisynth --enable-chromaprint --enable-libdavs2 --enable-libdvdread --enable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --enable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --enable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --enable-libvidstab --enable-libvvenc --disable-whisper --enable-libx264 --enable-libx265 --enable-libxavs2 --enable-libxvid --enable-libzimg --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261214"
+archive = { url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-14-12-45/ffmpeg-n8.1.4-24-ge1b5b997de-win64-gpl-shared-8.1.zip", sha256 = "10952b81bb45c69772eae396f747cc707619a1009734e041f05f17d572efe473", folder = "ffmpeg-n8.1.4-24-ge1b5b997de-win64-gpl-shared-8.1/bin" }
+files = [
+  { path = "ffmpeg.exe", sha256 = "7c603477b3381d7218d35e7a06a69f9414073ae14207be33a5351a8f1e95e9df" },
+  { path = "ffprobe.exe", sha256 = "40cfe5223b39ddfc4a904a2180a4f00e713f9172fd6bcaa4ab62f1b75c8e4bb6" },
+  { path = "avcodec-62.dll", sha256 = "60a628a8c28534b5ed90f130d0912ba7d2273b36c0d743d5426031cd14c405c2" },
+  { path = "avdevice-62.dll", sha256 = "3064707ae25e02f147aab51d71624bf103bc29f464315dbe7e666ea47a5b14f2" },
+  { path = "avfilter-11.dll", sha256 = "4e7ab19e09638ce4f5bb6cb37a428d2988118066db0162404d126c5f82b3d881" },
+  { path = "avformat-62.dll", sha256 = "073f57443654bb49b42a2685fccf6edf2cbab37876717291e04859542dd108d1" },
+  { path = "avutil-60.dll", sha256 = "e022077aadc9d9ce178b3262c2a81384bcd9e8a2070b0b97f52631059cc02076" },
+  { path = "swresample-6.dll", sha256 = "3838a2caf1210fa5310226416b95e8c2e3a1f8737c8b031da6afa966768e38bf" },
+  { path = "swscale-9.dll", sha256 = "237d0d06684a9448af762dc4522db3243cd91aa7b89b9e37556499de8110d71a" },
+]

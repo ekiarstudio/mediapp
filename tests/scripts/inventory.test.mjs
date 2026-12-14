@@ -93,8 +93,11 @@ files = [{ path = "ffmpeg.exe", sha256 = "00" }]
   ]);
   // An entry without a licence is an error that names it.
   expect(() => binaryEntries('[[binary]]\nname = "x"\nversion = "1"\nsource = "s"\n')).toThrow(/x has no licence/);
-  // The committed file has no binaries yet, only the commented example.
-  expect(binaryEntries(readFileSync(join(root, 'third_party', 'binaries.toml'), 'utf8'))).toEqual([]);
+  // The committed file lists FFmpeg (spec 005); its full check is
+  // s005_r10_inventory_lists_ffmpeg.
+  expect(binaryEntries(readFileSync(join(root, 'third_party', 'binaries.toml'), 'utf8')).map((b) => b.name)).toEqual([
+    'ffmpeg',
+  ]);
 });
 
 test('s001_r16_npm_entries_merge_copies_and_apply_clarifications', () => {

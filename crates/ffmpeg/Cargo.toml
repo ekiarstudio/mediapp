@@ -1,0 +1,23 @@
+[package]
+name = "mediapp-ffmpeg"
+description = "Mediapp FFmpeg engine: reading and converting media files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mediapp-engine = { path = "../engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Checks the bundled programs against the hashes in binaries.toml (S005-R3).
+sha2 = "0.11"
+
+# Reads a folder's free space, to tell a full disk (S005-R8).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# The process helpers of the engine's tests (S003-R30).
+mediapp-engine = { path = "../engine", features = ["test-steps"] }

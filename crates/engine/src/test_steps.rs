@@ -16,6 +16,12 @@
 //!   with `spell` set to `canonical` it reports the file canonicalised.
 //! - `test.copy`: copies the input `file` into the folder `folder`, as
 //!   `<name>.copy`.
+//! - `test.output`: writes `content` to a file named by the context
+//!   (S004), as the extension `ext` with the suffix `suffix` and, if
+//!   `name` is set, that typed name. `mode` `final` reserves an output,
+//!   works for `ms`, then finishes it; `scratch` writes a scratch file
+//!   and reports it; `hold` reserves an output and waits for a cancel.
+//!   Its input `file` is not read: the job's source names the output.
 //! - `test.fail`: fails with `reason` (or panics for `panic`), naming
 //!   `file` if given, after reserving and writing `path` if given. Its text
 //!   holds the secret setting `secret`.
@@ -26,6 +32,10 @@
 //! [`ChildEngine`] runs `test.child` by starting the program
 //! `mediapp-test-step` in the mode its setting `mode` names (see that
 //! program), passing `ms`, `path`, `pids` and `text`.
+//! It runs `test.child-raw` the same way through the raw mode (spec 005):
+//! the result `text` is a JSON object with the `lines` the program wrote,
+//! its exit `status` (a number, or null) and the end of its error output,
+//! `errors`.
 
 use std::fs;
 use std::io::Write;
@@ -41,7 +51,9 @@ use mediapp_workflow::{
     Unavailable, Work,
 };
 
-use crate::{Engine, Outputs, Progress, Reason, StepContext, StepError, StepRun, Value};
+use crate::{
+    Engine, OutputRequest, Outputs, Progress, Reason, StepContext, StepError, StepRun, Value,
+};
 
 /// The test engine. Two of them can be registered in turn: they run the same
 /// capabilities with the same results, and each counts its runs (S003-R2).
@@ -188,6 +200,18 @@ fn descriptions() -> Vec<CapabilityDescription> {
     copy.results = vec![image("file")];
     copy.settings = vec![ms(), text_setting("folder", "")];
 
+    let mut output = CapabilityDescription::new("test.output");
+    output.inputs = vec![image("file")];
+    output.results = vec![image("file")];
+    output.settings = vec![
+        ms(),
+        choice("mode", &["final", "scratch", "hold"]),
+        text_setting("name", ""),
+        text_setting("suffix", ""),
+        text_setting("ext", "txt"),
+        text_setting("content", "written"),
+    ];
+
     let mut fail = CapabilityDescription::new("test.fail");
     let reasons: Vec<&str> = FAIL_REASONS.iter().map(|(name, _)| *name).collect();
     fail.settings = vec![
@@ -217,6 +241,7 @@ fn descriptions() -> Vec<CapabilityDescription> {
         count,
         write,
         copy,
+        output,
         fail,
         hang,
     ]
@@ -299,6 +324,49 @@ impl Engine for TestEngine {
                 drop(file);
                 work(cx, ms, "percent")?;
                 Ok(one("file", Value::File(path)))
+            }
+            "test.output" => {
+                let (ext, suffix, name) = (text("ext"), text("suffix"), text("name"));
+                let mut request = OutputRequest::new(&ext).suffix(&suffix);
+                if !name.is_empty() {
+                    request = request.named(&name);
+                }
+                let content = text("content");
+                let failed = |error: std::io::Error| {
+                    StepError::new(Reason::of_write(&error), error.to_string())
+                };
+                match text("mode").as_str() {
+                    "scratch" => {
+                        let mut scratch = cx.scratch(&request)?;
+                        scratch.file.write_all(content.as_bytes()).map_err(failed)?;
+                        work(cx, ms, "percent")?;
+                        Ok(one("file", Value::File(scratch.path)))
+                    }
+                    "hold" => {
+                        let mut output = cx.output(&request)?;
+                        output
+                            .file()
+                            .and_then(|file| file.write_all(content.as_bytes()))
+                            .map_err(failed)?;
+                        loop {
+                            cx.progress(Progress::Working);
+                            if cx.cancelled() {
+                                return Err(StepError::cancelled());
+                            }
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                    }
+                    _ => {
+                        let mut output = cx.output(&request)?;
+                        output
+                            .file()
+                            .and_then(|file| file.write_all(content.as_bytes()))
+                            .map_err(failed)?;
+                        output.close();
+                        work(cx, ms, "percent")?;
+                        Ok(one("file", Value::File(cx.finish(output)?)))
+                    }
+                }
             }
             "test.fail" => {
                 let path = text("path");
@@ -411,9 +479,11 @@ impl ChildEngine {
             text_setting("pids", ""),
             text_setting("text", ""),
         ];
+        let mut raw = child.clone();
+        raw.id = "test.child-raw".into();
         ChildEngine {
             program: program.into(),
-            capabilities: vec![child],
+            capabilities: vec![child, raw],
         }
     }
 }
@@ -443,7 +513,22 @@ impl Engine for ChildEngine {
                 command.arg(format!("--{name}")).arg(value);
             }
         }
-        cx.child(command)?.run()
+        if step.capability != "test.child-raw" {
+            return cx.child(command)?.run();
+        }
+        let mut lines = Vec::new();
+        let ended = cx
+            .child(command)?
+            .run_raw(|line| lines.push(line.to_owned()))?;
+        let text = serde_json::json!({
+            "lines": lines,
+            "status": ended.status.code(),
+            "errors": ended.errors,
+        });
+        Ok(Outputs::from([(
+            "text".to_owned(),
+            Value::Text(text.to_string()),
+        )]))
     }
 }
 

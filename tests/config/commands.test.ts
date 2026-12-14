@@ -50,6 +50,8 @@ test('s001_r5_one_documented_script_per_job', () => {
     'node scripts/check-licenses.mjs --bundle',
     'node scripts/remove-source-maps.mjs',
     'tauri build --no-bundle --ci',
+    // The pinned FFmpeg beside the executable (S005-R1, plan 005).
+    'node scripts/ffmpeg.mjs --copy target/release/ffmpeg',
   ]);
   expect(steps('licenses')).toEqual([
     'node scripts/doctor.mjs --licenses',

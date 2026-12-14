@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use mediapp_workflow::{CapabilityDescription, Literal, Number, Unavailable};
 
+use crate::output::Scope;
+
 /// Something that runs the steps of one or more capabilities. A workflow
 /// names capabilities, never engines (S003-R2).
 pub trait Engine: Send + Sync {
@@ -78,6 +80,16 @@ pub struct StepRun {
     pub capability: String,
     pub inputs: BTreeMap<String, Value>,
     pub settings: BTreeMap<String, Literal>,
+    /// The job's source file, which names its outputs (S004-R2): the first
+    /// file of the input that made the batch, else of the first file input.
+    pub source: Option<PathBuf>,
+    /// The folder the submission asked for, used instead of the source's
+    /// folder (S004-R6).
+    pub destination: Option<PathBuf>,
+    /// True when the step gives a final result of the workflow, so it writes
+    /// a named output; false when its file only feeds another step, so it
+    /// writes a scratch file (S004-R2).
+    pub is_final: bool,
 }
 
 impl StepRun {
@@ -245,12 +257,24 @@ impl StepShared {
 #[derive(Clone, Debug)]
 pub struct StepContext {
     shared: Arc<StepShared>,
-    files: Arc<Mutex<Vec<PathBuf>>>,
+    pub(crate) files: Arc<Mutex<Vec<PathBuf>>>,
+    /// What the job gives the step for naming its outputs (S004).
+    pub(crate) scope: Scope,
 }
 
 impl StepContext {
     pub(crate) fn new(shared: Arc<StepShared>, files: Arc<Mutex<Vec<PathBuf>>>) -> Self {
-        StepContext { shared, files }
+        StepContext {
+            shared,
+            files,
+            scope: Scope::default(),
+        }
+    }
+
+    /// The same context for a step of a job that names its outputs.
+    pub(crate) fn with_scope(mut self, scope: Scope) -> Self {
+        self.scope = scope;
+        self
     }
 
     /// Reports how far the step has got. A percentage is kept between 0

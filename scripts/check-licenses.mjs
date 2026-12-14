@@ -1,4 +1,5 @@
-// npm licence gate (S001-R17). Reads package-lock.json and fails, naming the
+// npm licence gate (S001-R17). Reads package-lock.json, and the bundled
+// binaries of third_party/binaries.toml (S005-R10), and fails, naming the
 // package, when a licence is missing, unreadable or not on the allowed list in
 // licenses/allowed.json. Packages the lock file marks dev-only are build
 // tools and may also use the build-only list. The rules are in
@@ -12,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'smol-toml';
 import { escapeData } from './annotations.mjs';
 import { isMain } from './is-main.mjs';
 
@@ -272,10 +274,10 @@ function refusesClarification(stated, parsedStated, parsedLicence, spellings, fa
   return versions.length > 0 && !ids.every((id) => versions.includes(baseOf(id).match(/-(\d+)\./)?.[1]));
 }
 
-// Checks the entries of licenses/allowed.json that apply per package.
-// decisions, when given, maps each decided ID in docs/DECISIONS.md to its
-// text.
-function readEntries(config, problems, decisions) {
+// Checks the entries of licenses/allowed.json that apply per package, for
+// one kind of package ('npm' or 'binaries'). decisions, when given, maps each
+// decided ID in docs/DECISIONS.md to its text.
+function readEntries(config, problems, decisions, kind = 'npm') {
   const perPackageOnly = new Set(config.perPackageOnly);
   const never = new Set(config.never);
   const listed = [...config.shipped, ...config.buildOnlyExtra, ...config.perPackageOnly, ...config.never].map(baseOf);
@@ -286,7 +288,7 @@ function readEntries(config, problems, decisions) {
   const families = [...new Set([...config.perPackageOnly, ...config.never].map(familyOf).filter(Boolean))];
 
   const exceptions = [];
-  for (const exception of config.exceptions?.npm ?? []) {
+  for (const exception of config.exceptions?.[kind] ?? []) {
     const label = `The exception for ${exception.name}`;
     const cited = (exception.reason ?? '').match(new RegExp(DECISION.source, 'g')) ?? [];
     if (!exception.name || !exception.licence) {
@@ -321,7 +323,7 @@ function readEntries(config, problems, decisions) {
     }
   }
   const clarifications = [];
-  for (const clarification of config.clarifications?.npm ?? []) {
+  for (const clarification of config.clarifications?.[kind] ?? []) {
     const label = `The clarification for ${clarification.name}@${clarification.version}`;
     const stated = clarification.stated;
     const parsedStated = typeof stated === 'string' && stated.trim() ? parseLicence(stated) : { error: 'none' };
@@ -431,6 +433,48 @@ export function checkNpmLock(lock, config, { decisions } = {}) {
     problems.push({
       package: clarification.name,
       message: `The clarification for ${clarification.name}@${clarification.version} is not used: no installed package has that name, version and stated text "${clarification.stated}". Check whether the package changed, then update or remove it.`,
+    });
+  }
+  return problems;
+}
+
+// Checks the bundled binaries of third_party/binaries.toml (S005-R10): each
+// licence is on the shipped list or allowed for that binary by name in
+// exceptions.binaries, under the same rules as an npm exception (D-028).
+// binaries: the parsed [[binary]] tables. Returns [{ package, message }].
+export function checkBinaries(binaries, config, { decisions } = {}) {
+  const problems = [];
+  const shipped = new Set(config.shipped);
+  const { exceptions } = readEntries(config, problems, decisions, 'binaries');
+  for (const binary of binaries) {
+    const label = `The binary ${binary.name}@${binary.version}`;
+    const text = typeof binary.licence === 'string' ? binary.licence : '';
+    const parsed = text.trim() ? parseLicence(text) : { error: 'none' };
+    if (parsed.error) {
+      problems.push({
+        package: binary.name ?? '(binary)',
+        message: `${label} has licence "${text}", which is not a valid licence expression.`,
+      });
+      continue;
+    }
+    if (passes(parsed.tree, shipped)) continue;
+    const own = exceptions.filter((exception) => exception.name === binary.name);
+    if (own.length && passes(parsed.tree, new Set([...shipped, ...own.map((exception) => exception.licence)]))) {
+      own.forEach((exception) => {
+        exception.used = true;
+      });
+      continue;
+    }
+    problems.push({
+      package: binary.name,
+      message: `${label} is licensed "${text}", which is not on the shipped list and has no exception in exceptions.binaries.`,
+    });
+  }
+  for (const exception of exceptions) {
+    if (exception.used) continue;
+    problems.push({
+      package: exception.name,
+      message: `The exception allowing ${exception.licence} for the binary ${exception.name} is not used; remove it.`,
     });
   }
   return problems;
@@ -616,6 +660,11 @@ if (isMain(import.meta)) {
   const config = JSON.parse(readFileSync(options.config, 'utf8'));
   const decisions = readDecisions(readFileSync(options.decisions, 'utf8'));
   const problems = checkNpmLock(lock, config, { decisions });
+  // The bundled binaries of the project the lock file belongs to, when it
+  // records any.
+  const binariesPath = join(root, 'third_party', 'binaries.toml');
+  const binaries = existsSync(binariesPath) ? (parse(readFileSync(binariesPath, 'utf8')).binary ?? []) : null;
+  if (binaries) problems.push(...checkBinaries(binaries, config, { decisions }));
   if (options.bundle) {
     const dir = options.bundle;
     const found = existsSync(dir) ? sourceMapSources(dir, root) : { sources: [], problems: [] };
@@ -633,6 +682,8 @@ if (isMain(import.meta)) {
     console.log(`Licence check failed: ${problems.length} problem(s).`);
     process.exitCode = 1;
   } else {
-    console.log(`Licence check passed: ${lockPackages(lock).length} npm packages.`);
+    console.log(
+      `Licence check passed: ${lockPackages(lock).length} npm packages.${binaries ? ` Bundled binaries: ${binaries.length}.` : ''}`,
+    );
   }
 }

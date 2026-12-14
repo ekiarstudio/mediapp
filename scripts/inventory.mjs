@@ -73,6 +73,9 @@ export function npmEntries(lock, clarifications = []) {
 }
 
 const BINARY_FIELDS = ['name', 'version', 'licence', 'source'];
+// Listed when a binary records them (S005-R10: the address of the build
+// scripts that pin the source of every library inside a build).
+const OPTIONAL_BINARY_FIELDS = ['build_scripts'];
 
 // Bundled binaries: each [[binary]] table in third_party/binaries.toml.
 export function binaryEntries(text) {
@@ -86,7 +89,11 @@ export function binaryEntries(text) {
         const label = typeof binary.name === 'string' && binary.name ? binary.name : `entry ${index + 1}`;
         throw new Error(`third_party/binaries.toml: ${label} has no ${missing.join(', ')}.`);
       }
-      return Object.fromEntries(BINARY_FIELDS.map((field) => [field, binary[field]]));
+      const fields = [
+        ...BINARY_FIELDS,
+        ...OPTIONAL_BINARY_FIELDS.filter((field) => typeof binary[field] === 'string' && binary[field].trim()),
+      ];
+      return Object.fromEntries(fields.map((field) => [field, binary[field]]));
     })
     .sort(byEntry);
 }
