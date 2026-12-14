@@ -59,6 +59,12 @@ use a cheap tier for work whose mistakes are expensive.
 | Hard: write or review a spec or plan, architecture, concurrency, security, licences, data formats, debugging an unclear failure | Most capable | High |
 | Critical: adversarial review before an owner approval, anything hard to undo | Most capable, and a different model from the one that wrote the work | High |
 
+Adversarial reviews scale with what is at stake. None for small or routine
+changes. One review, by a different model, for a normal spec, plan or batch.
+Several independent reviews for risky work: security, data formats,
+licences, anything hard to undo, or large changes. A spec or plan still
+needs the owners' approval either way.
+
 Raise effort above high only when a run at high has shown it misses things;
 on the newest models the gains above high are uneven and the cost is not.
 
@@ -83,7 +89,9 @@ reporting delegated work, say which model and effort each piece actually used.
 2. Check its status in `specs/ROADMAP.md`. Only `Approved` or `In progress`
    specs may be implemented.
 3. Read the spec and its `plan.md`, then take the next open task in `tasks.md`.
-   Implement **only that task**.
+   Once the owners have approved a spec and its plan, implement all of its
+   tasks in order in one batch, with tests first for each, and report once
+   at the end.
 4. Write the test first. Name the requirement's ID in the test, for example
    `s014_r2_keeps_audio_pitch`.
 5. Implement the smallest change that makes it pass.
@@ -95,7 +103,8 @@ reporting delegated work, say which model and effort each piece actually used.
 ## When you finish any task
 
 - Run the tests and the linters and report the real result, including failures.
-- Tick the task in `tasks.md` and stop. Do not start the next one unasked.
+- Tick each task in `tasks.md` as it is verified, and stop after the last
+  task of the approved plan. Do not start the next spec unasked.
 - Say what you changed, what you verified and what you did not verify.
 - Treat your own output as a draft: a human reviews every change before it is
   merged.
@@ -151,6 +160,11 @@ Every command is an npm script, run from the repository root.
 | `npm run specs` | Runs the spec check alone. |
 | `npm run licenses` | Checks the tools it needs (cargo-deny too), regenerates `third_party/inventory.json`, then checks every npm package and Rust crate against the licence lists. Commit the inventory when it changes. Needs `cargo install cargo-deny@0.22.3 --locked` once. |
 | `npm run doctor` | Checks that the required tools are installed and recent enough. |
+
+The app reads `MEDIAPP_CONFIG_DIR`: when set, it keeps the user's choices
+and window place in that folder instead of the user's local app data. The
+real-app tests set it to a temporary folder, so they never touch your own
+settings. It only moves where the user's own choices are kept.
 
 Two helper scripts are used by the commands above and rarely run by hand:
 `interface:dev` (the Vite development server) and `interface:build` (the

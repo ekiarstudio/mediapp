@@ -26,7 +26,7 @@ Constitution -> Spec -> Clarify -> Plan -> Tasks -> Implement -> Validate -> Cha
 | Clarify | Review the spec as a tester would: ambiguities, contradictions, missing edge cases, conflicts with the constitution. Detect only; the owner resolves. | Spec with no `[NEEDS CLARIFICATION]` left | Owner approves the spec |
 | Plan | HOW: modules, data model, each decision with the alternative that was rejected, test strategy, which requirement each part covers. Still no code. | `plan.md` | Owner approves the plan |
 | Tasks | Split the plan into small tasks (about 30 minutes each), each with the requirements it covers and a "Done when" line. | `tasks.md` | |
-| Implement | Exactly one task. Tests first. Tick it and stop. | Code and tests | Human reviews each task |
+| Implement | Every task of the approved plan, in order, in one batch. Tests first for each. Tick each task, stop after the last. | Code and tests | Human reviews the batch |
 | Validate | Go through every requirement, name the test that covers it and its result. Verdict: is the spec met? | Validation table in `tasks.md` | Owner accepts; spec becomes Implemented |
 | Change | A new or changed requirement edits the spec first and shows the diff. Code follows only after approval. | Spec diff, then code | Owner approves the diff |
 

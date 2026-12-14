@@ -52,6 +52,9 @@ The main window has a fixed sidebar in three groups, plus what is always there:
 - **Automate:** Workflows
 - **Always there:** Queue, Engines, Settings, and "Search or run"
 
+An entry appears once its feature exists in the build; until then it is not
+shown (spec 002).
+
 **The pad** is the same app shrunk to a small window that stays on top of
 other windows and shows the pinned recipes, so a file can be dropped on a
 recipe from any folder without bringing the main window forward.
@@ -205,7 +208,7 @@ approved.
 | Product name (codename `mediapp` until then) | D-006 | S023, and anything public |
 | Licence | D-007 | Settled 2026-12-13: GPL-3.0-or-later (D-017) |
 | How official builds are distributed and paid for | D-008 | S023 |
-| Accent colour: violet from the mockup or Ekiar orange | D-011 | S002 |
+| Accent colour: violet from the mockup or Ekiar orange | D-011 | Settled 2026-12-13: both, chosen by the user (D-037) |
 | Which GPUs local AI supports at first | D-012 | S040 |
 | Which cloud services come first | D-013 | S062 |
 | Reference machine for the target in S000-N2 | D-019 | Settled 2026-12-13: defined in S001-N2 |
@@ -219,3 +222,4 @@ None.
 - 2026-12-13: drafted from the plan, the chosen mockup and the decisions in `docs/DECISIONS.md`.
 - 2026-12-13: approved by the owners. Open questions became deferred decisions; the name stays undecided.
 - 2026-12-13: licence and reference machine marked as settled (D-017, D-019), and S000-N5 names the licence. Approved by the owners.
+- 2026-12-13: a sidebar entry appears once its feature exists; accent colour settled (D-037). Approved by the owners in chat, during the clarify pass of spec 002.

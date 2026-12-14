@@ -234,6 +234,49 @@ and the option D-022 keeps open is not narrowed. The cost accepted: frames
 for preview and AI pass through a pipe until a spec shows that is too slow.
 Chosen by the owners in chat on 2026-12-13.
 
+### D-037 · Accent colour: violet and orange, chosen by the user (2026-12-13)
+
+Settles D-011. The app offers both looks of the chosen mockup (part 2 of
+`docs/plan/combined.html`): Pad violet and Ekiar orange, each in a light and
+a dark theme. The user chooses the colour and the theme. Details such as the
+default and where the choice is made belong to spec 002. Chosen by the
+owners in chat on 2026-12-13.
+
+### D-038 · Bundled fonts under the SIL Open Font License (2026-12-13)
+
+The app bundles the fonts of the chosen mockup, Manrope for the interface
+and IBM Plex Mono for file names and numbers, so the look is the same on
+every system and needs no network (article III). Both are under the SIL
+Open Font License 1.1 (OFL-1.1), which is added to the licences allowed for
+what the app ships; each font is listed in the inventory with its licence.
+Chosen by the owners in chat on 2026-12-13, for spec 002.
+
+### D-039 · Spec 002 plan approved (2026-12-13)
+
+The owners approved `specs/002-design-system/plan.md` after one review by a
+fresh Claude Opus 5.5 agent (the owners chose the same model that wrote the
+plan). With it they approved a safety net for the hidden start: if the
+interface has not reported ready 10 seconds after start, the app shows its
+window anyway, titled with the codename, so a failed interface never leaves
+an invisible app running.
+
+### D-040 · Spec 002 details settled after the implementation review (2026-12-14)
+
+After one review of the spec 002 implementation by Claude Fable 5.2, the
+owners chose:
+
+- The first window, 960 by 640, is reduced to fit the main screen when that
+  screen is smaller, so its title bar is never out of reach (S002-R22
+  amended).
+- A window left partly outside the screen reopens moved inside it, and a
+  window snapped to part of the screen reopens at its place before the
+  snap. Both are written in the spec's edge cases; no other behaviour.
+- The colour samples in Settings show each colour's accent in the theme in
+  effect, instead of two fixed colours, and are checked for contrast like
+  the rest of the look.
+
+Chosen by the owners in chat on 2026-12-14.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)
@@ -303,7 +346,7 @@ until a name is chosen, so the choice does not block spec 001.
 ### D-011 · Accent colour
 
 Violet as in the chosen mockup, or Ekiar orange. The mockup has a switch to
-compare both.
+compare both. Settled by D-037.
 
 ### D-012 · GPU support for local AI at first release of phase 3
 
