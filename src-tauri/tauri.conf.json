@@ -10,9 +10,11 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Mediapp",
         "width": 960,
-        "height": 640
+        "height": 640,
+        "visible": false
       }
     ],
     "security": {

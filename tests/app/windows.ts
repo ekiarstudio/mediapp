@@ -77,6 +77,41 @@ public static class MediappTestWindows {
     }, IntPtr.Zero);
     return found;
   }
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int command);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  // Real pixels on every screen, whatever its scaling: without this,
+  // Windows gives a PowerShell process scaled coordinates.
+  public static void Aware() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+  // "left,top,right,bottom,maximised,minimised" of the first visible window.
+  public static string Place(uint pid) {
+    Aware();
+    foreach (var window in Visible(pid)) {
+      Rect rect;
+      GetWindowRect(window.Key, out rect);
+      return rect.Left + "," + rect.Top + "," + rect.Right + "," + rect.Bottom + "," + IsZoomed(window.Key) + "," + IsIconic(window.Key);
+    }
+    return "";
+  }
+  public static void Move(uint pid, int x, int y, int width, int height) {
+    Aware();
+    foreach (var window in Visible(pid)) SetWindowPos(window.Key, IntPtr.Zero, x, y, width, height, 0x0014);
+  }
+  // 3 maximises, 6 minimises, 9 restores.
+  public static void Show(uint pid, int command) {
+    Aware();
+    foreach (var window in Visible(pid)) ShowWindow(window.Key, command);
+  }
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, out Rect rect, uint winIni);
+  // "left,top,right,bottom" of the main screen's usable area, in real pixels.
+  public static string WorkArea() {
+    Aware();
+    Rect rect;
+    SystemParametersInfo(0x30, 0, out rect, 0);
+    return rect.Left + "," + rect.Top + "," + rect.Right + "," + rect.Bottom;
+  }
   public static int Close(uint pid) {
     var windows = Visible(pid);
     foreach (var window in windows) PostMessage(window.Key, 0x0010, IntPtr.Zero, IntPtr.Zero);
@@ -130,6 +165,72 @@ ConvertTo-Json -Compress @{ titles = $titles; matched = $matched; exited = $exit
 `;
   const seen = JSON.parse(powershell(script, timeoutMs + 30_000));
   return { ...seen, titles: [seen.titles ?? []].flat() };
+}
+
+export type WindowPlaceSeen = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  maximized: boolean;
+  minimized: boolean;
+};
+
+/** The outer rectangle and state of the process's visible window, in real pixels. */
+export function windowPlace(pid: number): WindowPlaceSeen | null {
+  const text = powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::Place(${pid})`, 60_000);
+  if (!text) return null;
+  const [left, top, right, bottom, maximized, minimized] = text.split(',');
+  return {
+    left: Number(left),
+    top: Number(top),
+    width: Number(right) - Number(left),
+    height: Number(bottom) - Number(top),
+    maximized: maximized === 'True',
+    minimized: minimized === 'True',
+  };
+}
+
+/** Moves and resizes the visible window, in real pixels, as a person would. */
+/** The main screen's usable area, in real pixels. */
+export function workArea(): { left: number; top: number; width: number; height: number } {
+  const [left, top, right, bottom] = powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::WorkArea()`, 60_000)
+    .trim()
+    .split(',')
+    .map(Number);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+export function moveWindow(pid: number, x: number, y: number, width: number, height: number): void {
+  powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::Move(${pid}, ${x}, ${y}, ${width}, ${height})`, 60_000);
+}
+
+/** Maximises, minimises or restores the visible window. */
+export function showWindow(pid: number, how: 'maximize' | 'minimize' | 'restore'): void {
+  const command = { maximize: 3, minimize: 6, restore: 9 }[how];
+  powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::Show(${pid}, ${command})`, 60_000);
+}
+
+// Watches the process until a visible window has the given title, and
+// returns every set of visible titles seen on the way: a window shown
+// before its page was drawn would appear here with another title.
+export function titlesUntil(pid: number, title: string, timeoutMs: number): { seen: string[]; matched: boolean } {
+  const script = `${WINDOWS_TYPE}
+$expected = '${title.replace(/'/g, "''")}'
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$seen = New-Object System.Collections.Generic.HashSet[string]
+$matched = $false
+while ($watch.ElapsedMilliseconds -lt ${timeoutMs}) {
+  if (-not (Get-Process -Id ${pid} -ErrorAction SilentlyContinue)) { break }
+  $titles = @([MediappTestWindows]::Visible(${pid}) | ForEach-Object { $_.Value })
+  [void]$seen.Add(($titles -join ' | '))
+  if ($titles -contains $expected) { $matched = $true; break }
+  Start-Sleep -Milliseconds 10
+}
+ConvertTo-Json -Compress @{ seen = @($seen); matched = $matched }
+`;
+  const result = JSON.parse(powershell(script, timeoutMs + 30_000));
+  return { seen: [result.seen ?? []].flat(), matched: result.matched };
 }
 
 // Asks every visible top-level window of the process to close, as the
@@ -201,6 +302,11 @@ export interface StartedApp {
   cleanUp(): void;
 }
 
+/** Where an app started with this data folder keeps its settings. */
+export function settingsFolder(dataFolder: string): string {
+  return join(dataFolder, 'mediapp-settings');
+}
+
 // Starts a program with its own WebView2 data folder, so that its helper
 // processes can be found by that folder's path and nothing is shared with
 // another copy of the app. A folder can be given, to start the app again
@@ -208,13 +314,21 @@ export interface StartedApp {
 export function startWithOwnData(
   command: string,
   args: string[],
-  options: { cwd?: string; shell?: boolean; dataFolder?: string } = {},
+  options: { cwd?: string; shell?: boolean; dataFolder?: string; env?: Record<string, string> } = {},
 ): StartedApp {
   const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'mediapp-webview-'));
   const child = spawn(command, args, {
     cwd: options.cwd ?? root,
     shell: options.shell ?? false,
-    env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: dataFolder },
+    // The app keeps its choices inside the same folder, never in the
+    // owner's own (plan 002, "Data model"). Starting again with the same
+    // folder finds the choices a person would.
+    env: {
+      ...process.env,
+      WEBVIEW2_USER_DATA_FOLDER: dataFolder,
+      MEDIAPP_CONFIG_DIR: settingsFolder(dataFolder),
+      ...options.env,
+    },
     stdio: 'ignore',
     windowsHide: false,
   });

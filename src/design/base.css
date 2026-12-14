@@ -1,0 +1,80 @@
+/* Page-wide rules from the shared values (S002-R34). Every length, colour,
+   font and time here is a var(); the values live in tokens.ts. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-body);
+  font-size: 100%;
+  line-height: var(--line-height);
+  font-weight: var(--weight-regular);
+  color: var(--colour-text);
+  background: var(--colour-background);
+}
+
+body {
+  margin: 0;
+}
+
+/* Large text (S002-R30): a long word wraps rather than leaving its box. */
+h1,
+h2,
+legend,
+label,
+button {
+  overflow-wrap: anywhere;
+}
+
+/* Little room (S002-R30): when large text leaves the frame narrow, the
+   sidebar and the spaces shrink. The query is in rem, so it follows the
+   text size: at normal size it never applies to a window the app allows. */
+@container frame (max-width: 40rem) {
+  * {
+    --sidebar-width: var(--sidebar-width-narrow);
+    --space-page: var(--space-narrow);
+    --space-card: var(--space-narrow);
+  }
+}
+
+/* The focus mark (S002-R28): an outline, which contrast themes keep. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--colour-focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* Reduced motion (S002-R32): every animation and transition is instant. */
+@media (prefers-reduced-motion: reduce) {
+  /* !important, so it wins over the value applyLook writes on the root. */
+  :root {
+    --motion-fast: 0s !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+/* Contrast themes (S002-R33): the system's colours apply. Controls keep a
+   real border and the focus mark keeps its outline, in system colours. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Text for screen readers only: read aloud, not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

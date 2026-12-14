@@ -29,6 +29,8 @@ allow = [
   "Unlicense",
   "Unicode-3.0",
   "Unicode-DFS-2016",
+  # Fonts bundled with the interface (D-038).
+  "OFL-1.1",
 ]
 # Licence text is never guessed: a crate whose licence cargo-deny can only
 # read from a file must be clarified by hand.

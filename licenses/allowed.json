@@ -14,7 +14,8 @@
     "CC0-1.0",
     "Unlicense",
     "Unicode-3.0",
-    "Unicode-DFS-2016"
+    "Unicode-DFS-2016",
+    "OFL-1.1"
   ],
   "buildOnlyExtra": ["MPL-2.0", "BlueOak-1.0.0", "CC-BY-4.0", "PSF-2.0"],
   "perPackageOnly": [
