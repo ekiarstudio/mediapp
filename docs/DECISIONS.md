@@ -299,6 +299,19 @@ The owners approved `specs/003-workflow-engine/plan.md` after two reviews
 by different models (Claude Fable 5.2 and Claude Sonnet 5.5) and the changes
 those reviews brought, including the spec amendment of D-042.
 
+### D-044 · Specs 004 and 005: owners' choices and approval in advance (2026-12-14)
+
+To finish phase 0 quickly, the owners chose in chat:
+- FFmpeg ships as a GPL build that includes x264 and x265 (answers the
+  research note's first question; D-007 expected it).
+- The build is a pinned third-party build (BtbN FFmpeg-Builds), fetched by
+  the setup and checked by SHA-256, with the address of its exact source
+  recorded. The studio's own mirror comes before the first public release.
+- A name clash gives `name (2).ext`, as the Windows Explorer does.
+- Specs 004 and 005 and their plans are approved in advance, after one
+  review by a different model whose proposed answers are taken unless they
+  contradict an owner's decision; open doubts are still asked in chat.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)
