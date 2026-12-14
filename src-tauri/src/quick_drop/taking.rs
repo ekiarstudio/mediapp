@@ -294,7 +294,11 @@ mod tests {
                 assert_eq!(paths(&taken), std::slice::from_ref(&folder_link));
                 let (taken, _) = take(std::slice::from_ref(&folder_link));
                 assert_eq!(paths(&taken), std::slice::from_ref(&folder_link));
+                // A folder link is a folder on Windows and a file elsewhere.
+                #[cfg(windows)]
                 fs::remove_dir(&folder_link).unwrap();
+                #[cfg(not(windows))]
+                fs::remove_file(&folder_link).unwrap();
             }
             Err(why) => eprintln!("skipped the folder link: none can be made here: {why}"),
         }

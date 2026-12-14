@@ -49,6 +49,10 @@ function ffmpegCopied(): boolean {
 }
 
 async function build(): Promise<string> {
+  // npm test makes it before any test runs (scripts/build-for-tests.mjs);
+  // it is used as it is, so it is never rebuilt while another test's app
+  // is running. Run alone after a change, run that script first.
+  if (existsSync(testExe) && ffmpegCopied() && readFileSync(testExe).includes('quick_drop_test_add')) return testExe;
   if (!existsSync(join(root, 'dist', 'index.html')))
     throw new Error('dist/ is missing; run npm run interface:build first (npm test does).');
   // The interface is embedded, as in a release; Cargo builds again only
