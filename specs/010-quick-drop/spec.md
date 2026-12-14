@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft |
+| **Status** | Approved (2026-12-14, by the owners; D-046) |
 | **Owner** | Ekiar Studio owners |
 | **Created** | 2026-12-14 |
 | **Depends on** | S000, S001, S002, S003, S004, S005 |
@@ -73,15 +73,19 @@ explorer.
 - **S010-R9** IF a dropped folder cannot be listed, THEN THE APP SHALL count
   it as one file that is not usable, with the reason "file cannot be read".
 - **S010-R10** WHEN files are added, THE APP SHALL read each one and find its
-  kind from its content: an image when its only picture has one frame, an
-  animation when it is a GIF or WebP with more than one frame, a video for
-  any other picture stream, audio when it has sound and no picture, and
-  otherwise not usable. This needs S005-R4 to report whether a picture
+  kind from its content: an image when its only picture has one frame and
+  it has no sound, an animation when it is a GIF or WebP with more than one
+  frame, a video for any other picture stream (a one-frame picture with
+  sound, such as a cover, is a video), audio when it has sound and no
+  picture, and otherwise not usable. Animated WebP is read by moving
+  the pinned FFmpeg to a release that decodes it (D-047). This needs S005-R4 to report whether a picture
   stream has more than one frame; spec 005 is amended to say so.
 - **S010-R11** Reading files SHALL NOT be a job of the queue and SHALL NOT
   count for the close question (S003-R25).
 - **S010-R12** WHILE files are being read, THE APP SHALL show how many are
-  read out of how many, and let the user stop the reading.
+  read out of how many, and let the user stop the reading. Stopping takes
+  the files not yet read out of the waiting files; cards are shown for the
+  files already read.
 - **S010-R13** IF a file cannot be read within 10 seconds, THEN THE APP
   SHALL count it as not usable, with the reason "file cannot be read".
 - **S010-R14** IF the reading capability is not available (S005-R3), THEN
@@ -175,6 +179,9 @@ explorer.
   light and dark themes and colours of S002, fits at 200% text size
   (S002-R30), follows reduced motion and high contrast (S002-R32, R33), and
   passes the four-look checks of S002.
+- **S010-N6** Platforms: everything works on Windows 11. On macOS and Linux
+  nothing may be blocked; where the system's file manager cannot select a
+  file, "Show in folder" opens its folder without selecting it.
 
 ## Output and naming
 
@@ -240,3 +247,10 @@ None.
   count; drops add to the waiting files; no card for a file's own format;
   a destination only for jobs that could not write; reading is not a job.
   Amends S002-R2 and R3, removes S002-R16, and amends S005-R4.
+- 2026-12-14: approved by the owners in chat (D-046).
+- 2026-12-14: amended from the plan, by the owners in chat: a one-frame
+  picture with sound is a video (R10); stopping the reading drops the
+  files not yet read (R12); platforms and the "Show in folder" fallback
+  (N6). Animated WebP is open until a decoder is researched.
+- 2026-12-14: animated WebP settled: the pinned FFmpeg moves to a release
+  that decodes it (D-047, research note 2026-12-14-animated-webp).

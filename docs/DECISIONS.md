@@ -326,6 +326,30 @@ patent risk as a known risk, with these limits:
   distribution countries and stores known.
 This is a product decision, not legal advice.
 
+### D-046 · Spec 010 approved (2026-12-14)
+
+The owners approved spec 010 (Quick Drop) after one review, with these
+choices: drop on the whole screen, and a drag anywhere in the window brings
+Quick Drop; action cards, with "Convert to" as the first action; a card for
+every action that fits at least one file, saying how many; drops add to the
+waiting files; no card for a file's own format; folders taken to their
+first level; a destination asked once per batch and used only for the jobs
+that could not write; results kept until the app ends. The amendments it
+makes to S002-R2, R3 and R16 and to S005-R4 are written into those specs
+with the implementation, when their tests change.
+
+### D-047 · Plan 010 approved; FFmpeg moves to 9.1 (2026-12-14)
+
+The owners approved plan 010, after one review, and chose:
+- The pinned FFmpeg moves from n8.1.4 to BtbN's n9.1 GPL build, the
+  first line that decodes animated WebP (research note
+  `docs/research/2026-12-14-animated-webp.md`), as the first task of spec
+  010. The S005 tests must pass on it; D-044 and D-045 still apply.
+- Two additions to approved specs, changing nothing existing: S003-R28
+  lets an engine read a file outside the queue, writing nothing; S005-R3
+  gives the reason a capability is unavailable as a code as well as a
+  text. Both are written into those specs with the implementation.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)
