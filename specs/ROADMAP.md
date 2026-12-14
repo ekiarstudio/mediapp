@@ -29,7 +29,7 @@ Windows install with no settings touched, from the main window and from the pad.
 
 | ID | Spec | Status |
 |---|---|---|
-| S010 | Quick Drop: drop, action picker, results | Not started |
+| S010 | Quick Drop: drop, action picker, results | Draft |
 | S011 | Convert image | Not started |
 | S012 | Convert video | Not started |
 | S013 | Video to GIF or animated WebP | Not started |
