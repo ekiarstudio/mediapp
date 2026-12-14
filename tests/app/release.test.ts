@@ -3,7 +3,7 @@
 // them; on other systems they skip themselves and say so.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import {
@@ -12,6 +12,7 @@ import {
   exitWithin,
   isWindows,
   releaseExe,
+  root,
   targetDir,
   startWithOwnData,
   waitForTitle,
@@ -108,3 +109,21 @@ test(
     }
   },
 );
+
+// The other half, that the app's normal build does not turn the test steps
+// on, is the Rust test of the same name in crates/engine/tests/contract.rs.
+test('s003_r30_release_knows_no_test_steps', (context) => {
+  if (!isWindows) context.skip(WINDOWS_ONLY);
+  requireExe();
+  // Every capability id of the steps that exist only for automated checks.
+  const source = readFileSync(join(root, 'crates', 'engine', 'src', 'test_steps.rs'), 'utf8');
+  const ids = [...new Set([...source.matchAll(/"(test\.[a-z][a-z0-9.-]*)"/g)].map((match) => match[1]))];
+  expect(ids).toContain('test.wait');
+  expect(ids).toContain('test.child');
+
+  const exe = readFileSync(releaseExe);
+  // The search finds the app's own command names, so a missing id is
+  // really missing and not stored some other way.
+  expect(exe.includes('close_question_shown')).toBe(true);
+  expect(ids.filter((id) => exe.includes(id))).toEqual([]);
+});

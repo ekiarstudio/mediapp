@@ -2,7 +2,7 @@
 // property on the page root, in one step, so no frame mixes two looks
 // (S002-R9, S002-N2).
 
-import { colours, shared, type Colour, type LookName, type Theme } from './tokens.ts';
+import { colours, scrims, shared, type Colour, type LookName, type Theme } from './tokens.ts';
 
 export type ThemeChoice = 'system' | Theme;
 
@@ -21,6 +21,7 @@ export function lookProperties(look: LookName): Record<string, string> {
   const properties: Record<string, string> = {};
   for (const [name, value] of Object.entries(colours[look])) properties[`--colour-${name}`] = value;
   for (const [name, value] of Object.entries(shared)) properties[`--${name}`] = value;
+  properties['--scrim'] = scrims[look];
   // The colour samples in Settings: each colour's accent in this theme, so a
   // sample shows what choosing it gives (D-040).
   const theme = look.endsWith('dark') ? 'dark' : 'light';

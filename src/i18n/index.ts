@@ -25,3 +25,19 @@ export function languageFromSystem(preferred: readonly string[] | undefined): La
 export function translate(language: Language, key: TextKey): string {
   return texts[language][key];
 }
+
+/** A text with each {name} replaced by its value. */
+export function fill(language: Language, key: TextKey, values: Record<string, string | number>): string {
+  return translate(language, key).replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in values ? String(values[name]) : whole,
+  );
+}
+
+/**
+ * The close question's text for this many jobs: one form for one job,
+ * another for several, and the finished text at zero (S003-R25).
+ */
+export function closeQuestionText(language: Language, count: number): string {
+  if (count === 0) return translate(language, 'closeQuestion.finished');
+  return fill(language, count === 1 ? 'closeQuestion.one' : 'closeQuestion.other', { count });
+}

@@ -17,6 +17,9 @@ tauri-build = { version = "2.8.1", features = [] }
 tauri = { version = "2.13.1", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+mediapp-engine = { path = "../crates/engine" }
 
 [dev-dependencies]
 tauri = { version = "2.13.1", features = ["test"] }
+# The steps that exist only for automated checks, for tests only (S003-R30).
+mediapp-engine = { path = "../crates/engine", features = ["test-steps"] }

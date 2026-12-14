@@ -1594,10 +1594,30 @@ dependencies = [
 name = "mediapp"
 version = "0.1.0"
 dependencies = [
+ "mediapp-engine",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+]
+
+[[package]]
+name = "mediapp-engine"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "mediapp-engine",
+ "mediapp-workflow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mediapp-workflow"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
