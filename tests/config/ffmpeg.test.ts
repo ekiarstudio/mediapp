@@ -43,6 +43,10 @@ test('s005_r2_binaries_entry_and_hashes', () => {
     /^https:\/\/github\.com\/BtbN\/FFmpeg-Builds\/releases\/download\/autobuild-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\/.+-win64-gpl-shared-[\d.]+\.zip$/,
   );
   expect(entry.archive.url).not.toContain('latest');
+  // The zip, its folder and the version name the same build.
+  const zip = entry.archive.url.split('/').pop();
+  expect(zip.startsWith(`ffmpeg-n${entry.version}-win64-gpl-shared-`)).toBe(true);
+  expect(entry.archive.folder).toBe(`${zip.replace(/\.zip$/, '')}/bin`);
   expect(entry.archive.sha256).toMatch(HEX);
   // Every kept file has its own hash; ffplay is not shipped.
   const names = entry.files.map((file: { path: string }) => file.path);
@@ -62,7 +66,7 @@ test('s005_r2_binaries_entry_and_hashes', () => {
 });
 
 test('s005_r2_hash_mismatch_refused', async () => {
-  const content = { 'ffmpeg.exe': 'program', 'avutil-60.dll': 'library' };
+  const content = { 'ffmpeg.exe': 'program', 'avutil-61.dll': 'library' };
   const zip = 'the archive';
   const entry = {
     archive: { url: 'https://example.invalid/ff.zip', sha256: sha256(zip), folder: 'ff/bin' },
@@ -97,10 +101,10 @@ test('s005_r2_hash_mismatch_refused', async () => {
       dir: dir2,
       entry,
       download: async (_url: string, path: string) => writeFileSync(path, zip),
-      extract: extractWith({ ...content, 'avutil-60.dll': 'changed' }),
+      extract: extractWith({ ...content, 'avutil-61.dll': 'changed' }),
       log: quiet,
     }),
-  ).rejects.toThrow(/avutil-60\.dll/);
+  ).rejects.toThrow(/avutil-61\.dll/);
   expect(existsSync(join(dir2, 'bin'))).toBe(false);
 
   // A good fetch keeps only the listed files, and a second run is offline.
@@ -132,7 +136,7 @@ test('s005_r2_hash_mismatch_refused', async () => {
 });
 
 test('s005_r2_copy_deletes_only_what_it_writes', () => {
-  const files = ['ffmpeg.exe', 'avutil-60.dll'].map((path) => ({ path, sha256: sha256(path) }));
+  const files = ['ffmpeg.exe', 'avutil-61.dll'].map((path) => ({ path, sha256: sha256(path) }));
   const bin = tempDir();
   for (const { path } of files) writeFileSync(join(bin, path), `new ${path}`);
   const names = (dir: string) => readdirSync(dir).sort();
@@ -142,8 +146,23 @@ test('s005_r2_copy_deletes_only_what_it_writes', () => {
   copyFfmpeg(bin, target, files);
   writeFileSync(join(target, 'ffmpeg.exe'), 'old');
   copyFfmpeg(bin, target, files);
-  expect(names(target)).toEqual(['avutil-60.dll', 'ffmpeg.exe']);
+  expect(names(target)).toEqual(['avutil-61.dll', 'ffmpeg.exe']);
   expect(readFileSync(join(target, 'ffmpeg.exe'), 'utf8')).toBe('new ffmpeg.exe');
+
+  // A copy of an earlier pinned build, whose libraries have other version
+  // numbers, is replaced whole: its files are FFmpeg's own (D-047).
+  const earlier = join(tempDir(), 'ffmpeg');
+  mkdirSync(earlier);
+  for (const old of ['avcodec-62.dll', 'swscale-9.dll', 'ffprobe.exe', 'ffmpeg.exe'])
+    writeFileSync(join(earlier, old), 'old');
+  copyFfmpeg(bin, earlier, files);
+  expect(names(earlier)).toEqual(['avutil-61.dll', 'ffmpeg.exe']);
+  // ...but not with anything else beside it.
+  const mixed = tempDir();
+  writeFileSync(join(mixed, 'avcodec-62.dll'), 'old');
+  writeFileSync(join(mixed, 'notes.txt'), 'keep me');
+  expect(() => copyFfmpeg(bin, mixed, files)).toThrow(/notes\.txt/);
+  expect(names(mixed)).toEqual(['avcodec-62.dll', 'notes.txt']);
 
   // A folder that holds another file is refused, and nothing in it is touched.
   const mine = tempDir();

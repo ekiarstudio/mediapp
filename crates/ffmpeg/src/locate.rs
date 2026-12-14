@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use mediapp_engine::workflow::{Unavailable, UnavailableCode};
 use sha2::{Digest, Sha256};
 
 /// The environment variable that points debug builds and tests at another
@@ -102,11 +103,21 @@ fn in_folder(dir: &Path, windows: bool) -> Option<Programs> {
 /// build the repository's copy, then outside Windows the folders of `PATH`.
 /// Windows never uses `PATH` or the current folder (S005-R1).
 pub fn locate(search: &Search) -> Result<Programs, String> {
+    locate_coded(search).map_err(|unavailable| unavailable.reason)
+}
+
+/// Like [`locate`], with the reason's code: always `missing` (S005-R3).
+pub(crate) fn locate_coded(search: &Search) -> Result<Programs, Unavailable> {
+    let missing = |text: String| Unavailable::new(UnavailableCode::Missing, text);
     if search.debug
         && let Some(dir) = &search.override_dir
     {
-        return in_folder(dir, search.windows)
-            .ok_or_else(|| format!("FFmpeg was not found in {} ({OVERRIDE_VAR})", dir.display()));
+        return in_folder(dir, search.windows).ok_or_else(|| {
+            missing(format!(
+                "FFmpeg was not found in {} ({OVERRIDE_VAR})",
+                dir.display()
+            ))
+        });
     }
     let mut looked = Vec::new();
     if let Some(dir) = &search.exe_dir {
@@ -134,14 +145,14 @@ pub fn locate(search: &Search) -> Result<Programs, String> {
         }
         looked.push("PATH".to_owned());
     }
-    Err(format!(
+    Err(missing(format!(
         "FFmpeg was not found (looked in: {})",
         if looked.is_empty() {
             "nowhere".to_owned()
         } else {
             looked.join(", ")
         }
-    ))
+    )))
 }
 
 /// The first absolute folder of `PATH` holding the program.
@@ -155,7 +166,7 @@ fn on_path(path: &OsString, name: &str) -> Option<PathBuf> {
 /// What the programs found must be.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Expect {
-    /// The version both programs report, such as `8.1.4-24-ge1b5b997de`.
+    /// The version both programs report, such as `9.1-34-g0cad0744d7`.
     pub version: Option<String>,
     /// The SHA-256 of files of the programs' folder, by file name, checked
     /// before the programs run.
@@ -260,32 +271,47 @@ fn quoted_after<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 /// that a changed file never runs, then that both run and report the
 /// version, then the encoders (S005-R3).
 pub fn check(programs: &Programs, expect: &Expect) -> Result<(), String> {
+    check_coded(programs, expect).map_err(|unavailable| unavailable.reason)
+}
+
+/// Like [`check`], with the reason's code: `missing` for a file that is
+/// gone, `changed` for a hash that differs, `cannot-run` for a program that
+/// does not run, `other-version` for another version, `other` for anything
+/// else (S005-R3 as amended for S010-R14).
+pub(crate) fn check_coded(programs: &Programs, expect: &Expect) -> Result<(), Unavailable> {
     check_hashes(programs, expect)?;
+    let cannot_run = |text: String| Unavailable::new(UnavailableCode::CannotRun, text);
     for program in [&programs.ffmpeg, &programs.ffprobe] {
-        let output = quick(program, &["-hide_banner", "-version"])?;
+        let output = quick(program, &["-hide_banner", "-version"]).map_err(cannot_run)?;
         let found = reported_version(&output).ok_or_else(|| {
-            format!(
-                "{} did not report an FFmpeg version: {}",
-                program.display(),
-                first_line(&output)
+            Unavailable::new(
+                UnavailableCode::Other,
+                format!(
+                    "{} did not report an FFmpeg version: {}",
+                    program.display(),
+                    first_line(&output)
+                ),
             )
         })?;
         if let Some(wanted) = &expect.version
             && !version_matches(found, wanted)
         {
-            return Err(format!(
-                "{} is version {found}, not the pinned version {wanted}",
-                program.display()
+            return Err(Unavailable::new(
+                UnavailableCode::OtherVersion,
+                format!(
+                    "{} is version {found}, not the pinned version {wanted}",
+                    program.display()
+                ),
             ));
         }
     }
     if !expect.encoders.is_empty() {
-        let listed = quick(&programs.ffmpeg, &["-hide_banner", "-encoders"])?;
+        let listed = quick(&programs.ffmpeg, &["-hide_banner", "-encoders"]).map_err(cannot_run)?;
         for encoder in &expect.encoders {
             if !has_encoder(&listed, encoder) {
-                return Err(format!(
-                    "{} has no {encoder} encoder",
-                    programs.ffmpeg.display()
+                return Err(Unavailable::new(
+                    UnavailableCode::Other,
+                    format!("{} has no {encoder} encoder", programs.ffmpeg.display()),
                 ));
             }
         }
@@ -295,20 +321,29 @@ pub fn check(programs: &Programs, expect: &Expect) -> Result<(), String> {
 
 /// Every file of `expect.hashes`, looked for beside the programs, has the
 /// hash expected.
-fn check_hashes(programs: &Programs, expect: &Expect) -> Result<(), String> {
+fn check_hashes(programs: &Programs, expect: &Expect) -> Result<(), Unavailable> {
     for (name, wanted) in &expect.hashes {
         let path = [&programs.ffmpeg, &programs.ffprobe]
             .into_iter()
             .find(|path| path.file_name().is_some_and(|file| file == name.as_str()))
             .cloned()
             .unwrap_or_else(|| programs.ffmpeg.with_file_name(name));
-        let bytes = std::fs::read(&path)
-            .map_err(|error| format!("{} cannot be read: {error}", path.display()))?;
+        let bytes = std::fs::read(&path).map_err(|error| {
+            let code = if error.kind() == std::io::ErrorKind::NotFound {
+                UnavailableCode::Missing
+            } else {
+                UnavailableCode::Other
+            };
+            Unavailable::new(code, format!("{} cannot be read: {error}", path.display()))
+        })?;
         let found = hex(&Sha256::digest(&bytes));
         if found != *wanted {
-            return Err(format!(
-                "{} differs from the pinned build (SHA-256 {found}, expected {wanted})",
-                path.display()
+            return Err(Unavailable::new(
+                UnavailableCode::Changed,
+                format!(
+                    "{} differs from the pinned build (SHA-256 {found}, expected {wanted})",
+                    path.display()
+                ),
             ));
         }
     }
@@ -445,7 +480,7 @@ mod tests {
         for (name, content) in [
             ("ffmpeg.exe", "one"),
             ("ffprobe.exe", "two"),
-            ("avcodec-62.dll", "three"),
+            ("avcodec-63.dll", "three"),
         ] {
             std::fs::write(dir.join(name), content).unwrap();
             hashes.push((name.to_owned(), hex(&Sha256::digest(content.as_bytes()))));
@@ -461,26 +496,30 @@ mod tests {
         check_hashes(&programs, &expect).expect("the files match");
 
         // The programs match; one library changed.
-        std::fs::write(dir.join("avcodec-62.dll"), "changed").unwrap();
+        std::fs::write(dir.join("avcodec-63.dll"), "changed").unwrap();
         let error = check(&programs, &expect).expect_err("a changed library");
         assert!(
-            error.contains("avcodec-62.dll") && error.contains("differs from the pinned build"),
+            error.contains("avcodec-63.dll") && error.contains("differs from the pinned build"),
             "{error}"
         );
         // And one that is gone.
-        std::fs::remove_file(dir.join("avcodec-62.dll")).unwrap();
+        std::fs::remove_file(dir.join("avcodec-63.dll")).unwrap();
         let error = check(&programs, &expect).expect_err("a missing library");
-        assert!(error.contains("avcodec-62.dll"), "{error}");
+        assert!(error.contains("avcodec-63.dll"), "{error}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn s005_r3_version_compared_with_pinned() {
-        let line = "ffmpeg version n8.1.4-24-ge1b5b997de-20261214 Copyright (c) 2000-2026";
+        let line = "ffmpeg version n9.1-34-g0cad0744d7-20261214 Copyright (c) 2000-2026";
         let found = reported_version(line).unwrap();
-        assert!(version_matches(found, "8.1.4-24-ge1b5b997de"));
-        assert!(!version_matches(found, "8.1.4-2"));
-        assert!(!version_matches("n7.1-3-gabc", "8.1.4-24-ge1b5b997de"));
+        assert!(version_matches(found, "9.1-34-g0cad0744d7"));
+        assert!(!version_matches(found, "9.1-3"));
+        assert!(!version_matches(found, "9.1.4-34-g0cad0744d7"));
+        assert!(!version_matches(
+            "n8.1.4-24-ge1b5b997de-20261214",
+            "9.1-34-g0cad0744d7"
+        ));
         assert_eq!(
             reported_version("ffprobe version 6.1.1 Copyright"),
             Some("6.1.1")

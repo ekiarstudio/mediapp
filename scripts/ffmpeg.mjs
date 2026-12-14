@@ -177,6 +177,11 @@ function isInside(dir, folder) {
 // constitution, Article II): an empty or root target, the repository or a
 // folder that holds it, a target that is not a folder, and a folder that holds
 // any other file are all refused before anything is touched.
+// The files an FFmpeg shared build puts in its bin folder, whatever its
+// version: its programs and its libraries with their major version.
+const EARLIER_FFMPEG =
+  /^(ff(mpeg|probe|play)\.exe|(av(codec|device|filter|format|util)|sw(resample|scale)|postproc)-\d+\.dll)$/;
+
 export function copyFfmpeg(bin, target, files, { root = ROOT } = {}) {
   if (typeof target !== 'string' || target.trim() === '') throw new Error('The copy target is empty.');
   const path = resolve(target);
@@ -187,11 +192,15 @@ export function copyFfmpeg(bin, target, files, { root = ROOT } = {}) {
   if (existsSync(path)) {
     if (!statSync(path).isDirectory()) throw new Error(`Refused the copy target ${path}: it is not a folder.`);
     const ours = new Set(files.map((file) => file.path));
-    const others = readdirSync(path).filter((name) => !ours.has(name));
+    const present = readdirSync(path);
+    const others = present.filter((name) => !ours.has(name) && !EARLIER_FFMPEG.test(name));
     if (others.length)
       throw new Error(
         `Refused the copy target ${path}: it holds other files (${others.slice(0, 3).join(', ')}). Nothing was deleted.`,
       );
+    // What is left of an earlier pinned build, whose libraries carry other
+    // version numbers, is FFmpeg's own and goes (D-047).
+    for (const name of present) if (!ours.has(name)) rmSync(join(path, name), { force: true });
   }
   mkdirSync(path, { recursive: true });
   for (const file of files) {
