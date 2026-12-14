@@ -199,6 +199,10 @@ pub fn probed(programs: &Programs, path: &Path) -> Option<Json> {
             "json",
             "-show_format",
             "-show_streams",
+            // A name such as `a%d.jpg` is read as it is, not as a pattern,
+            // as the engine itself does (S005-R11).
+            "-pattern_type",
+            "none",
         ])
         .arg(path)
         .output()

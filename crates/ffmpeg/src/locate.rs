@@ -181,7 +181,16 @@ impl Expect {
             Expect {
                 version: None,
                 hashes: Vec::new(),
-                encoders: vec!["libx264".into(), "libwebp".into()],
+                encoders: [
+                    "libx264",
+                    "libvpx-vp9",
+                    "libopus",
+                    "libvorbis",
+                    "libwebp",
+                    "libwebp_anim",
+                ]
+                .map(String::from)
+                .to_vec(),
             }
         }
     }

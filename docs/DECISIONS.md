@@ -312,6 +312,20 @@ To finish phase 0 quickly, the owners chose in chat:
   review by a different model whose proposed answers are taken unless they
   contradict an owner's decision; open doubts are still asked in chat.
 
+### D-045 · H.264 and HEVC patents: ship as decided, trim what is unused (2026-12-14)
+
+After the research note `docs/research/2026-12-14-codec-patents.md` (no
+free-software exemption in the patent pools; no lawsuit found against
+comparable free projects; HEVC patents still enforced in the EU), the
+owners chose to keep the GPL build with x264 and x265 (D-044) and accept the
+patent risk as a known risk, with these limits:
+- The app names the encoder for every output format, so encoders no spec
+  needs (kvazaar, vvenc, OpenH264 and the like) are never used.
+- The studio's own build, before the first public release, leaves out the
+  codecs no spec needs, and the risk is looked at again then, with the
+  distribution countries and stores known.
+This is a product decision, not legal advice.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)

@@ -140,3 +140,11 @@ were not run.
   `npm run build`).
 - **F3** and **F5** concern spec 004 and are in its tasks.md; the FFmpeg
   engine now reads `Output::part()`.
+
+## After D-045
+
+- Every output format names its encoders (libx264, aac, libvorbis,
+  libvpx-vp9, libopus, gif, libwebp_anim, png, mjpeg), the ones FFmpeg
+  picks by default, so an encoder no spec needs is never used. Test:
+  `s005_r5_every_format_names_its_encoders`. A system FFmpeg on macOS and
+  Linux must offer each of them, or the engine is unavailable.

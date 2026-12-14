@@ -49,23 +49,25 @@ fn format_options(kind: InputKind, format: &str) -> Vec<&'static str> {
     const PICTURE: [&str; 3] = ["-map", "0:V:0", "-an"];
     // The first frame, written to the one file named.
     const STILL: [&str; 4] = ["-frames:v", "1", "-update", "1"];
-    let container = |muxer: &'static str| {
+    // Each format names its encoders (D-045): the ones FFmpeg would pick
+    // by default, so an encoder no spec needs is never used.
+    let container = |muxer: &'static str, video: &'static str, audio: &'static str| {
         // Every picture stream that is not an attached cover, and every
         // sound stream; subtitles, data and attachments are left out.
         let mut options = vec!["-map", "0:V?", "-map", "0:a?"];
         if kind != InputKind::Audio {
             options.extend(["-vf", EVEN]);
         }
-        options.extend(["-f", muxer]);
+        options.extend(["-c:v", video, "-c:a", audio, "-f", muxer]);
         options
     };
     match format {
-        "mp4" => container("mp4"),
-        "webm" => container("webm"),
-        "mov" => container("mov"),
-        "mkv" => container("matroska"),
-        "gif" => [&PICTURE[..], &["-f", "gif"]].concat(),
-        "webp" => [&PICTURE[..], &["-f", "webp"]].concat(),
+        "mp4" => container("mp4", "libx264", "aac"),
+        "webm" => container("webm", "libvpx-vp9", "libopus"),
+        "mov" => container("mov", "libx264", "aac"),
+        "mkv" => container("matroska", "libx264", "libvorbis"),
+        "gif" => [&PICTURE[..], &["-c:v", "gif", "-f", "gif"]].concat(),
+        "webp" => [&PICTURE[..], &["-c:v", "libwebp_anim", "-f", "webp"]].concat(),
         "png" => [&PICTURE[..], &STILL, &["-c:v", "png", "-f", "image2"]].concat(),
         "jpg" => [&PICTURE[..], &STILL, &["-c:v", "mjpeg", "-f", "image2"]].concat(),
         _ => unreachable!("the format is checked first"),
@@ -295,6 +297,30 @@ mod tests {
         assert!(refused.text.starts_with("unsupported conversion"));
     }
 
+    /// D-045: every output format names its encoders, so an encoder no
+    /// spec needs (kvazaar, vvenc, OpenH264...) is never picked.
+    #[test]
+    fn s005_r5_every_format_names_its_encoders() {
+        let input = std::env::temp_dir().join("clip.mov");
+        let part = std::env::temp_dir().join("clip.out.part");
+        let expected = [
+            ("mp4", "-c:v libx264 -c:a aac -f mp4"),
+            ("mov", "-c:v libx264 -c:a aac -f mov"),
+            ("mkv", "-c:v libx264 -c:a libvorbis -f matroska"),
+            ("webm", "-c:v libvpx-vp9 -c:a libopus -f webm"),
+            ("gif", "-c:v gif -f gif"),
+            ("webp", "-c:v libwebp_anim -f webp"),
+            ("png", "-c:v png -f image2"),
+            ("jpg", "-c:v mjpeg -f image2"),
+        ];
+        for (format, options) in expected {
+            let info = video_info("mov,mp4,m4a,3gp,3g2,mj2");
+            let joined =
+                strings(arguments(&input, &info, InputKind::Video, format, &part, 2)).join(" ");
+            assert!(joined.contains(options), "{format}: {joined}");
+        }
+    }
+
     #[test]
     fn s005_r5_options_per_format() {
         let input = std::env::temp_dir().join("clip.mov");
@@ -326,7 +352,9 @@ mod tests {
         ))
         .join(" ");
         assert!(
-            mp4.contains("-map 0:V? -map 0:a? -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -f matroska"),
+            mp4.contains(
+                "-map 0:V? -map 0:a? -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -c:v libx264 -c:a libvorbis -f matroska"
+            ),
             "{mp4}"
         );
         // Sound only: no picture filter.
@@ -339,7 +367,10 @@ mod tests {
             2,
         ))
         .join(" ");
-        assert!(audio.contains("-map 0:V? -map 0:a? -f mp4"), "{audio}");
+        assert!(
+            audio.contains("-map 0:V? -map 0:a? -c:v libx264 -c:a aac -f mp4"),
+            "{audio}"
+        );
         let gif = strings(arguments(
             &input,
             &video_info("gif"),
@@ -349,7 +380,7 @@ mod tests {
             2,
         ))
         .join(" ");
-        assert!(gif.contains("-map 0:V:0 -an -f gif"), "{gif}");
+        assert!(gif.contains("-map 0:V:0 -an -c:v gif -f gif"), "{gif}");
     }
 
     #[test]
