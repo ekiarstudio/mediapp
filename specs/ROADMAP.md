@@ -18,7 +18,7 @@ the queue from a test.
 | S000 | Product | Approved |
 | S001 | App skeleton and project checks (build, automatic checks, spec-and-test check, licence inventory, reference machine) | Implemented |
 | S002 | Design system and app shell (tokens, light and dark, sidebar, Spanish and English) | In progress |
-| S003 | Workflow engine and job queue (graph format, progress, cancel, limits) | Not started |
+| S003 | Workflow engine and job queue (graph format, progress, cancel, limits) | In progress |
 | S004 | Output naming and safe writing | Not started |
 | S005 | FFmpeg engine (sidecar, probing, progress) | Not started |
 
