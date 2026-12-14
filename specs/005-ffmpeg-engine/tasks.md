@@ -68,8 +68,8 @@ done in order in one batch, tests first, each ticked when verified.
 | R1 | `s005_r1_uses_bundled_copy_not_path`, `s005_r1_env_override_ignored_in_release`, `s005_r1_this_app_finds_ffmpeg_beside_the_executable`, `s005_r1_bundled_build_is_pinned`, `s005_r1_encoders_include_libx264_libx265_libwebp`, `s005_r1_not_nonfree`, `s005_r1_encoders_read_by_name` | Pass 2026-12-14 (Windows 11) |
 | R2 | `s005_r2_binaries_entry_and_hashes`, `s005_r2_hash_mismatch_refused`, `s005_r2_copy_deletes_only_what_it_writes` (T1) | Pass 2026-12-14 (Windows 11), node tests rerun after the batch review |
 | R3 | `s005_r3_missing_program_is_unavailable`, `s005_r3_changed_program_is_unavailable`, `s005_r3_every_pinned_file_is_hashed`, `s005_r3_changed_library_is_unavailable`, `s005_r3_other_version_is_unavailable`, `s005_r3_check_runs_in_background`, `s005_r3_failed_check_gives_its_reason`, `s005_r3_pinned_values_read_from_binaries_toml`, `s005_r3_version_compared_with_pinned` | Pass 2026-12-14 (Windows 11) |
-| R4 | `s005_r4_probe_video_and_audio`, `s005_r4_probe_image`, `s005_r4_probe_video_only_and_audio_only`, `s005_r4_unicode_path_probe_and_convert`, `s005_r4_probe_answer_read`, `s005_r4_input_kinds` | Pass 2026-12-14 (Windows 11) |
-| R5 | `s005_r5_convert_to_each_format`, `s005_r5_image_conversions`, `s005_r5_audio_only_conversions`, `s005_r5_video_without_audio_and_gif_input`, `s005_r5_odd_size_made_even`, `s005_r5_other_streams_left_out`, `s005_r5_output_named_by_s004`, `s005_r5_convert_feeds_next_step`, `s005_r5_conversion_table`, `s005_r5_options_per_format`, `s005_r5_app_registers_ffmpeg_engine`, `s005_r5_one_step_workflow_through_queue` (done when) | Pass 2026-12-14 (Windows 11) |
+| R4 | `s005_r4_probe_video_and_audio`, `s005_r4_probe_image`, `s005_r4_probe_video_only_and_audio_only`, `s005_r4_unicode_path_probe_and_convert`, `s005_r4_probe_answer_read`, `s005_r4_input_kinds`; after the amendment for spec 010: `s005_r4_reports_more_than_one_frame`, `s005_r4_frame_count_selects_pictures_only`, `s005_r4_undecodable_picture_cannot_be_read` | Pass 2026-12-14 (Windows 11) |
+| R5 | `s005_r5_convert_to_each_format`, `s005_r5_image_conversions`, `s005_r5_audio_only_conversions`, `s005_r5_video_without_audio_and_gif_input`, `s005_r5_odd_size_made_even`, `s005_r5_other_streams_left_out`, `s005_r5_output_named_by_s004`, `s005_r5_convert_feeds_next_step`, `s005_r5_conversion_table`, `s005_r5_options_per_format`, `s005_r5_app_registers_ffmpeg_engine`, `s005_r5_one_step_workflow_through_queue` (done when), `s005_r5_animated_webp_is_an_animation` (D-047) | Pass 2026-12-14 (Windows 11) |
 | R6 | `s005_r6_progress_rises_to_done`, `s005_r6_working_without_duration`, `s005_r6_progress_from_ffmpeg_lines`, `s005_r6_raw_mode_hands_over_every_line` | Pass 2026-12-14 (Windows 11) |
 | R7 | `s005_r7_cancel_stops_and_cleans_within_one_second`, `s005_r7_raw_mode_cancel_within_one_second` | Pass 2026-12-14 (Windows 11) |
 | R8 | `s005_r8_missing_input_is_file_not_found`, `s005_r8_not_media_cannot_read`, `s005_r8_unwritable_folder`, `s005_r8_ffmpeg_failure_is_other_with_its_messages`, `s005_r8_messages_classified`, `s005_r8_failure_names_file_and_keeps_messages`, `s005_r8_free_space_read`, `s005_r8_raw_mode_gives_status_and_error_tail` | Pass 2026-12-14 (Windows 11) |
@@ -148,3 +148,43 @@ were not run.
   picks by default, so an encoder no spec needs is never used. Test:
   `s005_r5_every_format_names_its_encoders`. A system FFmpeg on macOS and
   Linux must offer each of them, or the engine is unavailable.
+
+## After D-047 (FFmpeg 9.1, done as spec 010's T0)
+
+- The pinned build moved from BtbN's `n8.1.4-24-ge1b5b997de` to
+  `n9.1-34-g0cad0744d7` (`ffmpeg-n9.1-34-g0cad0744d7-win64-gpl-shared-9.1.zip`
+  of the same `autobuild-2026-12-14-12-45` release, same build scripts),
+  the first line that decodes animated WebP. Every library's major version
+  changed (avcodec, avformat and avdevice 63, avutil 61, avfilter 12,
+  swscale 10, swresample 7); `binaries.toml`, the inventory and the names
+  in the tests changed with them. The build flags add `--enable-libcurl`
+  and drop `--enable-libshaderc`; the licence stays GPL-3.0-or-later.
+- `MediaInfo::kind()` reads the container `webp_anim` (FFmpeg 9's reader
+  of animated WebP) as an animation. Tests: `s005_r4_input_kinds` (now
+  with `webp_anim` and `webp_pipe`) and
+  `s005_r5_animated_webp_is_an_animation` (an animated WebP made with
+  `libwebp_anim` probes as `webp_anim`, ten frames decoded, and converts
+  to GIF and MP4 with all ten frames; skipped, naming why, where a system
+  FFmpeg on macOS or Linux has no `webp_anim` decoder).
+- No argument list or progress parsing needed a change: every S005 test
+  passed on 9.1 unchanged, on 2026-12-14 (Windows 11), with `cargo test
+  -p mediapp-engine -p mediapp-ffmpeg -p mediapp-workflow --locked`.
+
+## After the R4 amendment (spec 010's T2)
+
+- S005-R4 now also says whether a picture stream has more than one frame
+  (D-046). `media.probe` runs ffprobe a second time when the file has a
+  picture stream that is not an attached cover: `-select_streams V
+  -count_frames -read_intervals %+#2 -show_entries
+  stream=index,nb_read_frames`, with the same local-file options as the
+  first run. Each such stream's `StreamInfo` gains `several_frames`
+  (written to the JSON only when true). A picture stream that decodes no
+  frame fails the probe with "file cannot be read" (R8).
+  `MediaInfo::kind()` and the conversion table are unchanged.
+- Tests: `s005_r4_reports_more_than_one_frame` (one- and ten-frame GIF,
+  one-frame MP4, MP4 and MKV with sound, PNG, JPG, still WebP, APNG, MP3
+  with a cover), `s005_r4_frame_count_selects_pictures_only` (the second
+  run's arguments and answer) and `s005_r4_undecodable_picture_cannot_be_read`
+  (a PNG cut after its header). Every S005 test passed with the second run
+  on 2026-12-14 (Windows 11, FFmpeg 9.1), `s005_n1_probe_under_one_second`
+  included.

@@ -346,6 +346,12 @@ impl StepContext {
         request: &OutputRequest<'_>,
         limits: Limits,
     ) -> Result<Output, StepError> {
+        if self.outside {
+            return Err(StepError::new(
+                Reason::Other,
+                crate::contract::outside_refusal().to_string(),
+            ));
+        }
         if self.scope.feeds_only {
             return Err(StepError::new(
                 Reason::Other,
@@ -415,6 +421,12 @@ impl StepContext {
         request: &OutputRequest<'_>,
         limits: Limits,
     ) -> Result<Scratch, StepError> {
+        if self.outside {
+            return Err(StepError::new(
+                Reason::Other,
+                crate::contract::outside_refusal().to_string(),
+            ));
+        }
         let naming = self.naming(request, limits)?;
         for number in 1..=limits.max_number {
             let Some(name) = naming.name(number, SCRATCH) else {

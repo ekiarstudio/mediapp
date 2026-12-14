@@ -48,7 +48,7 @@ use std::time::{Duration, Instant};
 
 use mediapp_workflow::{
     CapabilityDescription, Files, Kind, Literal, Number, Port, SettingDescription, SettingType,
-    Unavailable, Work,
+    Unavailable, UnavailableCode, Work,
 };
 
 use crate::{
@@ -258,9 +258,10 @@ impl Engine for TestEngine {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if unavailable.iter().any(|name| name == capability) {
-            Err(Unavailable {
-                reason: "its program is missing".into(),
-            })
+            Err(Unavailable::new(
+                UnavailableCode::Missing,
+                "its program is missing",
+            ))
         } else {
             Ok(())
         }
@@ -497,9 +498,10 @@ impl Engine for ChildEngine {
         if self.program.is_file() {
             Ok(())
         } else {
-            Err(Unavailable {
-                reason: "its program is missing".into(),
-            })
+            Err(Unavailable::new(
+                UnavailableCode::Missing,
+                "its program is missing",
+            ))
         }
     }
 

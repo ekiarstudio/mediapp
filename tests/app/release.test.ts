@@ -126,4 +126,9 @@ test('s003_r30_release_knows_no_test_steps', (context) => {
   // really missing and not stored some other way.
   expect(exe.includes('close_question_shown')).toBe(true);
   expect(ids.filter((id) => exe.includes(id))).toEqual([]);
+  // Nor the command that adds files for the real-app tests of spec 010,
+  // while Quick Drop's own commands are there. The test build that has it
+  // is checked to hold the name (tests/app/test-build.ts).
+  expect(exe.includes('quick_drop_pick')).toBe(true);
+  expect(exe.includes('quick_drop_test_add')).toBe(false);
 });

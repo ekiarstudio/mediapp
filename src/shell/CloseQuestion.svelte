@@ -5,14 +5,18 @@
   // starts on keep working.
   import { onMount } from 'svelte';
   import { closeQuestionText, translate, type Language, type TextKey } from '../i18n/index.ts';
+  import type { Announcement } from '../quickdrop/state.svelte.ts';
+  import Announcer from './Announcer.svelte';
 
   type Props = {
     count: number;
     language: Language;
     onanswer: (answer: 'quit' | 'keep') => void;
     onshown: () => void;
+    /** What the app says; the page behind this dialog is inert (S010-R36). */
+    announcement: Announcement;
   };
-  let { count, language, onanswer, onshown }: Props = $props();
+  let { count, language, onanswer, onshown, announcement }: Props = $props();
   const t = (key: TextKey) => translate(language, key);
 
   let dialog = $state<HTMLDialogElement>();
@@ -65,6 +69,7 @@
       {t('closeQuestion.keep')}
     </button>
   </div>
+  <Announcer {announcement} />
 </dialog>
 
 <style>

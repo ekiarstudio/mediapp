@@ -260,6 +260,33 @@ pub struct StepContext {
     pub(crate) files: Arc<Mutex<Vec<PathBuf>>>,
     /// What the job gives the step for naming its outputs (S004).
     pub(crate) scope: Scope,
+    /// True for a step the app runs outside the queue: it may create no
+    /// file (S003-R28 as amended for S010-R11).
+    pub(crate) outside: bool,
+}
+
+/// Stops a step run outside the queue: its context reports a cancel, so
+/// its program is ended as on a cancel (S003-R18).
+#[derive(Clone, Debug)]
+pub struct Stop(Arc<StepShared>);
+
+impl Stop {
+    pub fn stop(&self) {
+        self.0.cancel();
+    }
+
+    /// True once [`Stop::stop`] was called.
+    pub fn stopped(&self) -> bool {
+        self.0.cancelled.load(Ordering::SeqCst)
+    }
+}
+
+/// The failure of a step outside the queue that asked to create a file.
+pub(crate) fn outside_refusal() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "a step run outside the queue may create no file",
+    )
 }
 
 impl StepContext {
@@ -268,7 +295,21 @@ impl StepContext {
             shared,
             files,
             scope: Scope::default(),
+            outside: false,
         }
+    }
+
+    /// A context for running an engine outside the queue, for reading that
+    /// writes nothing (S003-R28 as amended for S010-R11): every file the
+    /// step would create is refused, and the [`Stop`] ends it as a cancel
+    /// does, its programs within the time of S003-R18. A program it starts
+    /// runs as in a step: below normal priority, with no window, tied to
+    /// the app.
+    pub fn outside_queue() -> (StepContext, Stop) {
+        let shared = Arc::new(StepShared::new());
+        let mut cx = StepContext::new(Arc::clone(&shared), Arc::new(Mutex::new(Vec::new())));
+        cx.outside = true;
+        (cx, Stop(shared))
     }
 
     /// The same context for a step of a job that names its outputs.
@@ -303,6 +344,12 @@ impl StepContext {
     /// anything already exists at the path (S003-R24, R28).
     pub fn reserve(&self, path: impl AsRef<Path>) -> Result<File, ReserveError> {
         let given = path.as_ref();
+        if self.outside {
+            return Err(ReserveError::Io {
+                path: given.to_path_buf(),
+                error: outside_refusal(),
+            });
+        }
         // Kept as an absolute path, so removing it later never depends on the
         // current folder at that time. Errors name the path as given.
         let full = std::path::absolute(given).map_err(|error| ReserveError::Io {

@@ -33,7 +33,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mediapp_engine::workflow::{
-    CapabilityDescription, Files, Kind, Literal, Port, SettingDescription, SettingType, Unavailable,
+    CapabilityDescription, Files, Kind, Literal, Port, SettingDescription, SettingType,
+    Unavailable, UnavailableCode,
 };
 use mediapp_engine::{Engine, Limits, Outputs, Reason, StepContext, StepError, StepRun, Value};
 
@@ -64,7 +65,7 @@ pub fn threads_for(logical_processors: usize, limits: &Limits) -> usize {
 enum State {
     Checking,
     Ready(Programs),
-    Unavailable(String),
+    Unavailable(Unavailable),
 }
 
 #[derive(Debug)]
@@ -104,15 +105,15 @@ impl FfmpegEngine {
     /// a thread of its own.
     pub fn with(search: Search, expect: Expect, threads: usize) -> FfmpegEngine {
         FfmpegEngine::checked_by(threads, move || {
-            let programs = locate(&search)?;
-            check(&programs, &expect)?;
+            let programs = locate::locate_coded(&search)?;
+            locate::check_coded(&programs, &expect)?;
             Ok(programs)
         })
     }
 
     fn checked_by(
         threads: usize,
-        check: impl FnOnce() -> Result<Programs, String> + Send + 'static,
+        check: impl FnOnce() -> Result<Programs, Unavailable> + Send + 'static,
     ) -> FfmpegEngine {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::Checking),
@@ -130,7 +131,10 @@ impl FfmpegEngine {
                 checker.changed.notify_all();
             });
         if let Err(error) = started {
-            *shared.state() = State::Unavailable(format!("FFmpeg could not be checked: {error}"));
+            *shared.state() = State::Unavailable(Unavailable::new(
+                UnavailableCode::Other,
+                format!("FFmpeg could not be checked: {error}"),
+            ));
         }
         FfmpegEngine {
             capabilities: descriptions(),
@@ -148,12 +152,8 @@ impl FfmpegEngine {
     pub fn programs(&self) -> Result<Programs, Unavailable> {
         match &*self.shared.state() {
             State::Ready(programs) => Ok(programs.clone()),
-            State::Checking => Err(Unavailable {
-                reason: CHECKING.into(),
-            }),
-            State::Unavailable(why) => Err(Unavailable {
-                reason: why.clone(),
-            }),
+            State::Checking => Err(Unavailable::new(UnavailableCode::Checking, CHECKING)),
+            State::Unavailable(why) => Err(why.clone()),
         }
     }
 
@@ -327,9 +327,7 @@ mod tests {
         assert!(asked.elapsed() < Duration::from_millis(50));
         assert_eq!(
             answer,
-            Err(Unavailable {
-                reason: CHECKING.into()
-            })
+            Err(Unavailable::new(UnavailableCode::Checking, CHECKING))
         );
         release.send(()).unwrap();
         assert_eq!(engine.wait_checked(Duration::from_secs(5)), Ok(programs()));
@@ -338,10 +336,139 @@ mod tests {
 
     #[test]
     fn s005_r3_failed_check_gives_its_reason() {
-        let engine = FfmpegEngine::checked_by(1, || Err("FFmpeg was not found".into()));
+        let engine = FfmpegEngine::checked_by(1, || {
+            Err(Unavailable::new(
+                UnavailableCode::Missing,
+                "FFmpeg was not found",
+            ))
+        });
         let unavailable = engine.wait_checked(Duration::from_secs(5)).unwrap_err();
         assert_eq!(unavailable.reason, "FFmpeg was not found");
         assert_eq!(engine.available(CONVERT), Err(unavailable));
+    }
+
+    #[test]
+    fn s010_r14_unavailable_reason_has_a_code() {
+        use mediapp_engine::workflow::Catalog;
+
+        // While the check runs.
+        let (release, gate) = mpsc::channel::<()>();
+        let engine = FfmpegEngine::checked_by(1, move || {
+            let _ = gate.recv();
+            Ok(programs())
+        });
+        let checking = engine.available(PROBE).unwrap_err();
+        assert_eq!(checking.code, UnavailableCode::Checking);
+        assert_eq!(checking.reason, CHECKING);
+        release.send(()).unwrap();
+
+        let dir = std::env::temp_dir().join(format!("mediapp-codes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let windows = cfg!(windows);
+        let name = |program: &str| {
+            if windows {
+                format!("{program}.exe")
+            } else {
+                program.to_owned()
+            }
+        };
+
+        // Missing: nothing in the folder, through the engine as it starts.
+        let empty = Search {
+            override_dir: Some(dir.join("empty")),
+            debug: true,
+            windows,
+            ..Search::default()
+        };
+        let missing = FfmpegEngine::with(empty, Expect::default(), 1)
+            .wait_checked(Duration::from_secs(30))
+            .unwrap_err();
+        assert_eq!(missing.code, UnavailableCode::Missing, "{}", missing.reason);
+
+        // Files in the programs' place that are not programs.
+        let fake = dir.join("fake");
+        std::fs::create_dir_all(&fake).unwrap();
+        for program in ["ffmpeg", "ffprobe"] {
+            std::fs::write(fake.join(name(program)), "not a program").unwrap();
+        }
+        let fake_programs = Programs {
+            ffmpeg: fake.join(name("ffmpeg")),
+            ffprobe: fake.join(name("ffprobe")),
+        };
+        let cannot_run = locate::check_coded(&fake_programs, &Expect::default()).unwrap_err();
+        assert_eq!(
+            cannot_run.code,
+            UnavailableCode::CannotRun,
+            "{}",
+            cannot_run.reason
+        );
+        // Changed: not the pinned build's hash.
+        let changed = Expect {
+            hashes: vec![(name("ffmpeg"), "00".repeat(32))],
+            ..Expect::default()
+        };
+        let changed = locate::check_coded(&fake_programs, &changed).unwrap_err();
+        assert_eq!(changed.code, UnavailableCode::Changed, "{}", changed.reason);
+        // A pinned library that is gone is missing.
+        let gone = Expect {
+            hashes: vec![("avcodec-63.dll".to_owned(), "00".repeat(32))],
+            ..Expect::default()
+        };
+        let gone = locate::check_coded(&fake_programs, &gone).unwrap_err();
+        assert_eq!(gone.code, UnavailableCode::Missing, "{}", gone.reason);
+
+        // Another version, and anything else (here an encoder it lacks):
+        // these need the real programs.
+        match locate(&Search::this_app()) {
+            Ok(real) => {
+                let other_version = Expect {
+                    version: Some("0.0.1".into()),
+                    ..Expect::default()
+                };
+                let other_version = locate::check_coded(&real, &other_version).unwrap_err();
+                assert_eq!(other_version.code, UnavailableCode::OtherVersion);
+                let no_encoder = Expect {
+                    encoders: vec!["no-such-encoder".into()],
+                    ..Expect::default()
+                };
+                let other = locate::check_coded(&real, &no_encoder).unwrap_err();
+                assert_eq!(other.code, UnavailableCode::Other, "{}", other.reason);
+            }
+            Err(why) => eprintln!("skipped the other-version and other codes: {why}"),
+        }
+
+        // No engine runs the capability.
+        let registry = mediapp_engine::Registry::new();
+        let none = registry.available(PROBE).unwrap_err();
+        assert_eq!(none.code, UnavailableCode::NoEngine);
+
+        // The codes as the interface reads them.
+        let names: Vec<&str> = [
+            UnavailableCode::Checking,
+            UnavailableCode::Missing,
+            UnavailableCode::CannotRun,
+            UnavailableCode::OtherVersion,
+            UnavailableCode::Changed,
+            UnavailableCode::Other,
+            UnavailableCode::NoEngine,
+        ]
+        .into_iter()
+        .map(UnavailableCode::name)
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "checking",
+                "missing",
+                "cannot-run",
+                "other-version",
+                "changed",
+                "other",
+                "no-engine"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

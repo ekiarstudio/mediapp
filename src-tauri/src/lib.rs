@@ -1,12 +1,14 @@
 //! The Mediapp desktop shell: one window, the user's kept choices and the
 //! window's place (specs 001 and 002), the one job queue, and closing the
-//! app while it works (spec 003), with the FFmpeg engine (spec 005).
+//! app while it works (spec 003), with the FFmpeg engine (spec 005), and
+//! Quick Drop (spec 010).
 
 pub mod closing;
+pub mod quick_drop;
 pub mod settings;
 pub mod window_place;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -16,11 +18,16 @@ use mediapp_ffmpeg::FfmpegEngine;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, Theme,
-    WebviewWindow, WindowEvent,
+    AppHandle, DragDropEvent, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent,
+    Runtime, Theme, WebviewWindow, WindowEvent,
 };
+use tauri_plugin_dialog::DialogExt;
 
-use closing::{Answer, CloseAction, CloseNotice, Closing};
+use closing::{Answer, CloseAction, CloseNotice, Closing, Phase};
+use quick_drop::batches::SlotView;
+use quick_drop::{
+    CancelTarget, DragEvent, Notice, Opener, Parts, Pickers, QuickDrop, Refusal, Snapshot,
+};
 
 use settings::{Choices, Colour, Language, Settings, ThemeChoice, WindowPlace};
 use window_place::{FIRST_SIZE, Place, Rect, Screen};
@@ -175,19 +182,239 @@ fn bring_forward<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.set_focus();
 }
 
+// Quick Drop's commands (spec 010). Each is async, so it never runs on the
+// window's thread (S010-N2); they take job and batch ids, never paths, so
+// the page can only open the results of its own jobs (R29).
+
+/// Registers Quick Drop's channel and answers its whole state (N3, R33).
+#[tauri::command]
+async fn quick_drop_watch(
+    channel: Channel<Notice>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<Snapshot, String> {
+    Ok(quick_drop.watch(move |notice| {
+        if let Err(error) = channel.send(notice) {
+            eprintln!("A Quick Drop notice could not be sent: {error}");
+        }
+    }))
+}
+
+/// Opens the system's picker for several files (R2).
+#[tauri::command]
+async fn quick_drop_choose(quick_drop: tauri::State<'_, Arc<QuickDrop>>) -> Result<(), String> {
+    quick_drop.inner().choose();
+    Ok(())
+}
+
+/// Stops the reading; the unread files leave the waiting files (R12).
+#[tauri::command]
+async fn quick_drop_stop_reading(
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.stop_reading();
+    Ok(())
+}
+
+/// Stops the reading and forgets the waiting files (R15).
+#[tauri::command]
+async fn quick_drop_clear_waiting(
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.clear_waiting();
+    Ok(())
+}
+
+/// Starts a card's action as one batch, or answers why not (R19 to R21).
+#[tauri::command]
+async fn quick_drop_pick(
+    format: String,
+    revision: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<u64, Refusal> {
+    quick_drop.pick(&format, revision)
+}
+
+/// Cancels one job, a batch, or every Quick Drop job (R28).
+#[tauri::command]
+async fn quick_drop_cancel(
+    target: CancelTarget,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.cancel(target);
+    Ok(())
+}
+
+/// Retries a slot's current failed or cancelled job (R31).
+#[tauri::command]
+async fn quick_drop_retry(
+    job: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<Option<SlotView>, String> {
+    Ok(quick_drop.retry(job))
+}
+
+/// Opens a job's result with the system's default app (R29, R30).
+#[tauri::command]
+async fn quick_drop_open(
+    job: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), Refusal> {
+    quick_drop.open(job)
+}
+
+/// Shows a job's result selected in its folder (R29, R30, N6).
+#[tauri::command]
+async fn quick_drop_show(
+    job: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), Refusal> {
+    quick_drop.show(job)
+}
+
+/// Forgets the batches that have ended (R34).
+#[tauri::command]
+async fn quick_drop_clear_ended(
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<Vec<u64>, String> {
+    Ok(quick_drop.clear_ended())
+}
+
+/// Opens the folder picker for the open destination question (R22, R23).
+#[tauri::command]
+async fn destination_choose(
+    batch: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.inner().destination_choose(batch);
+    Ok(())
+}
+
+/// Declines the open destination question (R24).
+#[tauri::command]
+async fn destination_decline(
+    batch: u64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.destination_decline(batch);
+    Ok(())
+}
+
+/// For the real-app tests only: takes the paths it is given as a drop
+/// does, because a test cannot fill the system's file dialog reliably
+/// (S010 T1 (b)). Compiled only with the `test-steps` feature and in unit
+/// tests, never in a release build (S003-R30).
+#[cfg(any(test, feature = "test-steps"))]
+#[tauri::command]
+async fn quick_drop_test_add(
+    paths: Vec<PathBuf>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.take(paths);
+    Ok(())
+}
+
+/// The app's command list, with any extra commands at its end.
+macro_rules! app_commands {
+    ($($extra:ident),*) => {
+        tauri::generate_handler![
+            app_version,
+            app_ready,
+            shell_state,
+            save_choices,
+            set_title_bar_theme,
+            close_watch,
+            close_question_shown,
+            close_answer,
+            quick_drop_watch,
+            quick_drop_choose,
+            quick_drop_stop_reading,
+            quick_drop_clear_waiting,
+            quick_drop_pick,
+            quick_drop_cancel,
+            quick_drop_retry,
+            quick_drop_open,
+            quick_drop_show,
+            quick_drop_clear_ended,
+            destination_choose,
+            destination_decline
+            $(, $extra)*
+        ]
+    };
+}
+
 /// Adds the app's commands to a builder, so tests use the same list as the
 /// app.
 pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder.invoke_handler(tauri::generate_handler![
-        app_version,
-        app_ready,
-        shell_state,
-        save_choices,
-        set_title_bar_theme,
-        close_watch,
-        close_question_shown,
-        close_answer
-    ])
+    #[cfg(any(test, feature = "test-steps"))]
+    let builder = builder.invoke_handler(app_commands!(quick_drop_test_add));
+    #[cfg(not(any(test, feature = "test-steps")))]
+    let builder = builder.invoke_handler(app_commands!());
+    builder
+}
+
+/// The system's pickers of `tauri-plugin-dialog`, parented to the main
+/// window, so they are modal and the window takes no drop meanwhile (R2,
+/// R23).
+struct DialogPickers<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> DialogPickers<R> {
+    fn dialog(&self) -> tauri_plugin_dialog::FileDialogBuilder<R> {
+        let dialog = self.app.dialog().file();
+        match self.app.get_webview_window("main") {
+            Some(window) => dialog.set_parent(&window),
+            None => dialog,
+        }
+    }
+}
+
+impl<R: Runtime> Pickers for DialogPickers<R> {
+    fn files(&self, done: Box<dyn FnOnce(Option<Vec<PathBuf>>) + Send>) {
+        self.dialog().pick_files(move |chosen| {
+            done(chosen.map(|paths| {
+                paths
+                    .into_iter()
+                    .filter_map(|path| path.into_path().ok())
+                    .collect()
+            }));
+        });
+    }
+
+    fn folder(&self, done: Box<dyn FnOnce(Option<PathBuf>) + Send>) {
+        self.dialog()
+            .pick_folder(move |chosen| done(chosen.and_then(|path| path.into_path().ok())));
+    }
+}
+
+/// Opens and shows results with `tauri-plugin-opener` (R29, N6).
+struct SystemOpener;
+
+impl Opener for SystemOpener {
+    fn open(&self, path: &Path) -> Result<(), String> {
+        tauri_plugin_opener::open_path(path, None::<&str>).map_err(|error| error.to_string())
+    }
+
+    fn reveal(&self, path: &Path) -> Result<(), String> {
+        tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| error.to_string())
+    }
+}
+
+/// True while the close question of S003-R25 is open or the app is
+/// quitting: a drop is refused then (S010-R5).
+fn close_question_open(closing: &Closing) -> bool {
+    matches!(closing.phase(), Phase::Asking { .. } | Phase::Quitting)
+}
+
+/// The window's drag events, as Quick Drop takes them (R3 to R5).
+fn drag_event(event: &DragDropEvent) -> Option<DragEvent> {
+    match event {
+        DragDropEvent::Enter { paths, .. } => Some(DragEvent::Enter(paths.clone())),
+        DragDropEvent::Over { .. } => Some(DragEvent::Over),
+        DragDropEvent::Drop { paths, .. } => Some(DragEvent::Drop(paths.clone())),
+        DragDropEvent::Leave => Some(DragEvent::Leave),
+        _ => None,
+    }
 }
 
 /// The connected screens' usable areas, their full areas, and which one is
@@ -451,6 +678,13 @@ fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
                 *last = Some(place);
             }
         }
+        WindowEvent::DragDrop(event) => {
+            if let (Some(quick_drop), Some(event)) =
+                (webview.try_state::<Arc<QuickDrop>>(), drag_event(event))
+            {
+                quick_drop.drag(event);
+            }
+        }
         WindowEvent::CloseRequested { api, .. } => {
             if let Some(place) = normal_place(&webview, &shell)
                 && let Err(error) = settings::save_window(&shell.settings, &shell.dir, place)
@@ -492,20 +726,38 @@ const LOG_FOLDER: &str = "logs";
 /// asking when jobs are waiting or running (S003-R25).
 pub fn run() {
     let app = with_commands(tauri::Builder::default())
+        // Used from the app's own commands only: no capability file grants
+        // the page any of their commands (S010 plan).
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let local = app.path().app_local_data_dir()?;
             let dir = settings::settings_dir(std::env::var_os(settings::DIR_OVERRIDE), local);
             // The one job queue (article IV), with every engine.
-            let queue = Queue::start(
+            let queue = Arc::new(Queue::start(
                 engines(),
                 Config {
                     log: Some(Arc::new(Log::new(dir.join(LOG_FOLDER)))),
                     ..Config::default()
                 },
-            );
-            let closing = Closing::new(Arc::new(queue));
+            ));
+            let closing = Closing::new(Arc::clone(&queue));
             closing.follow();
+            // Quick Drop, on the same queue (spec 010).
+            let asked = Arc::clone(&closing);
+            let quick_drop = QuickDrop::start(
+                queue,
+                quick_drop::Config::default(),
+                Parts {
+                    close_open: Box::new(move || close_question_open(&asked)),
+                    pickers: Arc::new(DialogPickers {
+                        app: app.handle().clone(),
+                    }),
+                    opener: Arc::new(SystemOpener),
+                },
+            );
             app.manage(closing);
+            app.manage(quick_drop);
             let settings = Settings::load(&dir);
             let kept = settings.window;
             // The title bar starts in the kept theme (S002-R10); this also

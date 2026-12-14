@@ -4,6 +4,7 @@
 // the core opens the close question on.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { vi } from 'vitest';
+import { NO_WAITING, type Notice, type Snapshot } from '../../src/quickdrop/types.ts';
 
 export const VERSION = '9.8.7-test.1';
 
@@ -15,15 +16,32 @@ export type CloseNotice = { open: number } | { count: number };
 // Channel object, so a notice is delivered by calling its handler.
 let closeChannel: { onmessage: (notice: CloseNotice) => void } | null = null;
 
-export function mockCore(
-  options: { kept?: object; fail?: string[]; systemMode?: 'light' | 'dark'; onCall?: (call: Call) => void } = {},
-) {
+// The channel the page gave to quick_drop_watch (spec 010), the same way.
+let quickDropChannel: { onmessage: (notice: Notice) => void } | null = null;
+
+export type CoreOptions = {
+  kept?: object;
+  fail?: string[];
+  systemMode?: 'light' | 'dark';
+  onCall?: (call: Call) => void;
+  /** What quick_drop_watch answers; an empty Quick Drop by default. */
+  snapshot?: Partial<Snapshot>;
+  /**
+   * What a Quick Drop command answers, by command name. A function answers
+   * with its result, or throws what the core would refuse with.
+   */
+  answers?: Record<string, (payload: unknown) => unknown>;
+};
+
+export function mockCore(options: CoreOptions = {}) {
   const calls: Call[] = [];
   closeChannel = null;
+  quickDropChannel = null;
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
     options.onCall?.({ cmd, payload });
     if (options.fail?.includes(cmd)) throw new Error(`${cmd} failed`);
+    if (options.answers && cmd in options.answers) return options.answers[cmd](payload);
     switch (cmd) {
       case 'app_version':
         return VERSION;
@@ -36,6 +54,24 @@ export function mockCore(
       case 'close_watch':
         closeChannel = (payload as { channel: NonNullable<typeof closeChannel> }).channel;
         return null;
+      case 'quick_drop_watch':
+        quickDropChannel = (payload as { channel: NonNullable<typeof quickDropChannel> }).channel;
+        return { waiting: NO_WAITING, batches: [], question: null, ...options.snapshot };
+      case 'quick_drop_choose':
+      case 'quick_drop_stop_reading':
+      case 'quick_drop_clear_waiting':
+      case 'quick_drop_cancel':
+      case 'quick_drop_open':
+      case 'quick_drop_show':
+      case 'destination_choose':
+      case 'destination_decline':
+        return null;
+      case 'quick_drop_pick':
+        return 1;
+      case 'quick_drop_retry':
+        return null;
+      case 'quick_drop_clear_ended':
+        return [];
       case 'save_choices':
       case 'app_ready':
       case 'close_question_shown':
@@ -52,6 +88,12 @@ export function mockCore(
 export function sendClose(notice: CloseNotice) {
   if (!closeChannel) throw new Error('The page has not called close_watch.');
   closeChannel.onmessage(notice);
+}
+
+/** Sends a notice on Quick Drop's channel, as the core does. */
+export function sendQuickDrop(notice: Notice) {
+  if (!quickDropChannel) throw new Error('The page has not called quick_drop_watch.');
+  quickDropChannel.onmessage(notice);
 }
 
 /**

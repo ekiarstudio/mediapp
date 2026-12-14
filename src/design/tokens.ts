@@ -20,6 +20,13 @@ export const COLOUR_NAMES = [
   'on-accent',
   'focus',
   'current-entry',
+  // Added by spec 010: the tint of the drop place when files are over it,
+  // the text colours of a finished and a failed job, and the progress bar.
+  'ready',
+  'done',
+  'failed',
+  'progress-track',
+  'progress-bar',
 ] as const;
 export type ColourName = (typeof COLOUR_NAMES)[number];
 
@@ -43,6 +50,11 @@ export const colours: Record<LookName, Record<ColourName, string>> = {
     'on-accent': '#ffffff',
     focus: '#6246ea',
     'current-entry': '#ffffff',
+    ready: '#ebe7ff',
+    done: '#1b6b3a',
+    failed: '#b3261e',
+    'progress-track': '#d9d5ee',
+    'progress-bar': '#6246ea',
   },
   'violet-dark': {
     background: '#151422',
@@ -57,6 +69,11 @@ export const colours: Record<LookName, Record<ColourName, string>> = {
     'on-accent': '#150f3a',
     focus: '#a998ff',
     'current-entry': '#292741',
+    ready: '#2d2858',
+    done: '#7fdca6',
+    failed: '#ff9188',
+    'progress-track': '#3a3760',
+    'progress-bar': '#a998ff',
   },
   'orange-light': {
     background: '#f7f1e9',
@@ -71,6 +88,11 @@ export const colours: Record<LookName, Record<ColourName, string>> = {
     'on-accent': '#ffffff',
     focus: '#c94c0c',
     'current-entry': '#fffcf8',
+    ready: '#fde8d8',
+    done: '#1b6b3a',
+    failed: '#b3261e',
+    'progress-track': '#e3d3c1',
+    'progress-bar': '#c94c0c',
   },
   'orange-dark': {
     background: '#14100d',
@@ -85,6 +107,11 @@ export const colours: Record<LookName, Record<ColourName, string>> = {
     'on-accent': '#1f0e06',
     focus: '#ff6718',
     'current-entry': '#2b211b',
+    ready: '#3a2417',
+    done: '#7fdca6',
+    failed: '#ff9188',
+    'progress-track': '#4a3a2f',
+    'progress-bar': '#ff6718',
   },
 };
 
@@ -105,7 +132,7 @@ export const scrims: Record<LookName, string> = {
 export type PairKind = 'text' | 'large' | 'non-text';
 export type Pair = { foreground: ColourName; background: ColourName; kind: PairKind };
 
-const SURFACES: ColourName[] = ['background', 'sidebar', 'surface', 'surface-raised', 'current-entry'];
+const SURFACES: ColourName[] = ['background', 'sidebar', 'surface', 'surface-raised', 'current-entry', 'ready'];
 export const pairs: Pair[] = [
   ...SURFACES.flatMap((background): Pair[] => [
     { foreground: 'text', background, kind: 'text' },
@@ -115,6 +142,13 @@ export const pairs: Pair[] = [
     { foreground: 'accent', background, kind: 'non-text' },
   ]),
   { foreground: 'on-accent', background: 'accent', kind: 'text' },
+  // Spec 010: finished and failed jobs are said in words and coloured text,
+  // on every surface; the progress bar is a non-text part against its track.
+  ...SURFACES.flatMap((background): Pair[] => [
+    { foreground: 'done', background, kind: 'text' },
+    { foreground: 'failed', background, kind: 'text' },
+  ]),
+  { foreground: 'progress-bar', background: 'progress-track', kind: 'non-text' },
 ];
 // The close question (S003-N3) is drawn from pairs already declared: text,
 // control borders, the accent and the focus mark on surface and
@@ -158,6 +192,9 @@ export const shared: Record<string, string> = {
   'space-card': '1.5rem',
   'space-narrow': '0.75rem',
   'content-max': '40rem',
+  // The narrowest an action card gets; cards fill the row beyond it.
+  'card-min': '12rem',
+  'progress-height': '0.5rem',
   'full-height': '100vh',
   // The whole of the box that holds an element.
   'full-size': '100%',

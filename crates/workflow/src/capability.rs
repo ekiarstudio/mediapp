@@ -119,10 +119,58 @@ impl SettingDescription {
     }
 }
 
-/// Why a capability cannot run now, such as its program being missing.
+/// Why a capability cannot run now, such as its program being missing: a
+/// code, which the interface shows in the user's language, and the English
+/// text, which goes to the log and standard error (S005-R3). A run-time
+/// type, not part of the workflow file format.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unavailable {
+    pub code: UnavailableCode,
     pub reason: String,
+}
+
+impl Unavailable {
+    pub fn new(code: UnavailableCode, reason: impl Into<String>) -> Self {
+        Unavailable {
+            code,
+            reason: reason.into(),
+        }
+    }
+}
+
+/// The reason a capability is unavailable, as a code (S005-R3 as amended
+/// for S010-R14, R20).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UnavailableCode {
+    /// Its engine is still checking its programs.
+    Checking,
+    /// A program or a file it needs is missing.
+    Missing,
+    /// A program is there but does not run.
+    CannotRun,
+    /// A program is not the version expected.
+    OtherVersion,
+    /// A file differs from the one expected.
+    Changed,
+    /// Any other reason.
+    Other,
+    /// No engine runs the capability.
+    NoEngine,
+}
+
+impl UnavailableCode {
+    /// The code as the interface reads it.
+    pub fn name(self) -> &'static str {
+        match self {
+            UnavailableCode::Checking => "checking",
+            UnavailableCode::Missing => "missing",
+            UnavailableCode::CannotRun => "cannot-run",
+            UnavailableCode::OtherVersion => "other-version",
+            UnavailableCode::Changed => "changed",
+            UnavailableCode::Other => "other",
+            UnavailableCode::NoEngine => "no-engine",
+        }
+    }
 }
 
 impl fmt::Display for Unavailable {

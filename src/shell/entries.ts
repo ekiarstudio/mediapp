@@ -18,7 +18,7 @@ export const GROUPS: Group[] = [
 ];
 
 export const ENTRIES: Entry[] = [
-  { id: 'quick-drop', group: 'make', label: 'entry.quick-drop', available: false },
+  { id: 'quick-drop', group: 'make', label: 'entry.quick-drop', available: true },
   { id: 'tools', group: 'make', label: 'entry.tools', available: false },
   { id: 'projects', group: 'organize', label: 'entry.projects', available: false },
   { id: 'library', group: 'organize', label: 'entry.library', available: false },
@@ -28,5 +28,5 @@ export const ENTRIES: Entry[] = [
   { id: 'settings', group: 'bottom', label: 'entry.settings', available: true },
 ];
 
-/** The screen the app opens on (S002-R16: Settings while it is the only one). */
-export const OPENING_ENTRY: EntryId = 'settings';
+/** The screen the app opens on (S010-R1). */
+export const OPENING_ENTRY: EntryId = 'quick-drop';

@@ -1,9 +1,13 @@
 <script lang="ts">
   import { Channel, invoke } from '@tauri-apps/api/core';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { applyLook } from './design/look.ts';
   import { LANGUAGE_TAGS, languageFromSystem } from './i18n/index.ts';
+  import DestinationQuestion from './quickdrop/DestinationQuestion.svelte';
+  import { QuickDropState } from './quickdrop/state.svelte.ts';
+  import QuickDrop from './screens/QuickDrop.svelte';
   import Settings from './screens/Settings.svelte';
+  import Announcer from './shell/Announcer.svelte';
   import CloseQuestion from './shell/CloseQuestion.svelte';
   import { ENTRIES, OPENING_ENTRY, type EntryId } from './shell/entries.ts';
   import Sidebar from './shell/Sidebar.svelte';
@@ -15,12 +19,28 @@
 
   let version = $state('');
   let shell = $state<Shell | null>(null);
+  // The screen shown (S010-R1). A drag of files over another screen covers
+  // it with Quick Drop without unmounting it (S010-R3), so `marked` is what
+  // the sidebar shows as the current entry.
   let current = $state<EntryId>(OPENING_ENTRY);
+  let content = $state<HTMLElement>();
   let sidebar = $state<HTMLElement>();
   // The number of jobs the close question names, or null while it is not
   // open (S003-R25).
   let closeCount = $state<number | null>(null);
   const language = $derived(shell?.language ?? languageFromSystem(navigator.languages));
+
+  // Quick Drop's state: watched from the start, before the window is shown
+  // (S010-N3). A question of the app, the close question or the destination
+  // question, makes drags and drops be ignored (S010-R5).
+  const quickDrop: QuickDropState = new QuickDropState({
+    language: () => language,
+    blocked: () => closeCount !== null || quickDrop.question !== null,
+    ondrop: dropped,
+  });
+  const dialogOpen = $derived(closeCount !== null || quickDrop.question !== null);
+  const covering = $derived(quickDrop.dragging && current !== 'quick-drop');
+  const marked = $derived<EntryId>(covering ? 'quick-drop' : current);
 
   type CloseNotice = { open: number } | { count: number };
 
@@ -33,6 +53,12 @@
   });
 
   $effect(() => shell?.followSystem());
+
+  // What was said while a question was open is said again when it closes
+  // (S010-R36).
+  $effect(() => {
+    if (!dialogOpen) untrack(() => quickDrop.dialogClosed());
+  });
 
   // Two frames, each raced with a short timer in case the engine pauses
   // frames in a window that was never shown (plan 002, start-up step 4).
@@ -77,8 +103,15 @@
     }
   }
 
+  onMount(() => {
+    return () => quickDrop.destroy();
+  });
+
   onMount(async () => {
     watchClose();
+    // The core's answer holds everything Quick Drop shows, so the first
+    // frame is complete (S010-N3, R33).
+    const watching = quickDrop.watch();
     try {
       version = await invoke<string>('app_version');
     } catch (error) {
@@ -91,6 +124,7 @@
       console.error('The core did not report the kept choices; using the first-launch ones.', error);
     }
     shell = new Shell(kept, navigator.languages);
+    await watching;
     await tick();
     await frame();
     await frame();
@@ -106,7 +140,22 @@
   });
 
   function focusCurrent() {
+    // A question that is already open has the focus; the page behind it is inert.
+    if (document.querySelector('dialog[open]')) return;
     sidebar?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  }
+
+  // Files were dropped: Quick Drop becomes the screen. If the focus was in
+  // the screen that goes, it moves to the Quick Drop entry, as choosing the
+  // entry would leave it (S002-R3, S010-R3).
+  async function dropped() {
+    // Only a screen that goes away takes the focus with it: on Quick Drop
+    // itself the focus stays where it is.
+    const inside = current !== 'quick-drop' && !!content?.contains(document.activeElement);
+    current = 'quick-drop';
+    if (!inside) return;
+    await tick();
+    sidebar?.querySelector<HTMLElement>('[data-entry="quick-drop"]')?.focus();
   }
 
   function choose(id: EntryId) {
@@ -116,18 +165,48 @@
 
 {#if shell}
   <div class="frame" bind:this={sidebar}>
-    <Sidebar entries={ENTRIES} {current} language={shell.language} codename={CODENAME} {version} onchoose={choose} />
-    <main class="content">
-      {#if current === 'settings'}
+    <Sidebar
+      entries={ENTRIES}
+      current={marked}
+      language={shell.language}
+      codename={CODENAME}
+      {version}
+      onchoose={choose}
+    />
+    <main class="content" bind:this={content}>
+      {#if current === 'quick-drop'}
+        <QuickDrop {quickDrop} {language} />
+      {:else if current === 'settings'}
         <Settings {shell} />
+      {/if}
+      {#if covering}
+        <div class="layer"><QuickDrop {quickDrop} {language} /></div>
       {/if}
     </main>
   </div>
 {/if}
 
 {#if closeCount !== null}
-  <CloseQuestion count={closeCount} {language} onanswer={closeAnswer} onshown={closeShown} />
+  <CloseQuestion
+    count={closeCount}
+    {language}
+    announcement={quickDrop.announcement}
+    onanswer={closeAnswer}
+    onshown={closeShown}
+  />
 {/if}
+
+{#if quickDrop.question}
+  <DestinationQuestion
+    question={quickDrop.question}
+    {language}
+    announcement={quickDrop.announcement}
+    onchoose={(batch) => quickDrop.destinationChoose(batch)}
+    ondecline={(batch) => quickDrop.destinationDecline(batch)}
+  />
+{/if}
+
+<Announcer announcement={quickDrop.announcement} />
 
 <style>
   .frame {
@@ -138,9 +217,20 @@
   }
 
   .content {
+    position: relative;
     flex: 1;
     min-width: 0;
     padding: var(--space-page);
     overflow-y: auto;
+  }
+
+  /* Quick Drop over the screen the user was on, which stays mounted under
+     it so the control that has the focus keeps it (S010-R3). */
+  .layer {
+    position: absolute;
+    inset: 0;
+    padding: var(--space-page);
+    overflow-y: auto;
+    background: var(--colour-background);
   }
 </style>

@@ -56,13 +56,16 @@ cleanly. Each phase 1 action then adds only its own settings.
 - **S005-R3** IF the bundled FFmpeg is missing, cannot run, or is not the
   pinned version, THEN THE APP SHALL report its capabilities as unavailable,
   so that a submission is refused with that reason (S003-R5). The check runs
-  in the background at start and never makes a submission wait.
+  in the background at start and never makes a submission wait. The reason
+  is given as a code (checking, missing, cannot run, other version,
+  changed, other), so that it is shown in the user's language.
 
 ### What it does
 
 - **S005-R4** THE APP SHALL offer a capability that reads a media file and
   gives its duration, its container, and for each stream its kind (video,
-  audio, other), codec, and for video its width, height and frame rate.
+  audio, other), codec, and for video its width, height, frame rate and
+  whether it has more than one frame.
 - **S005-R5** THE APP SHALL offer a capability that converts one file to a
   chosen container (at first MP4, WebM, MOV, MKV, GIF, WebP, PNG and JPG)
   with FFmpeg's default settings for it, writing the result by spec 004's
@@ -137,6 +140,9 @@ None.
 
 ## Changelog
 
+- 2026-12-14: R3 gives its reason as a code, for spec 010 (additive).
+- 2026-12-14: R4 reports whether a picture stream has more than one frame,
+  for spec 010 (D-046).
 - 2026-12-14: review by Claude Sonnet 5.5; its proposed answers applied:
   ffprobe named and nonfree excluded (R1), availability checked in the
   background against the pinned version (R3), which conversions are allowed

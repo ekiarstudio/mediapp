@@ -445,6 +445,159 @@ fn s005_r4_unicode_path_probe_and_convert() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Whether each picture stream of what `media.probe` gave has more than
+/// one frame, attached covers left out (S005-R4 as amended for S010-R10).
+fn several_frames(info: &serde_json::Value) -> Vec<bool> {
+    info["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|stream| stream["kind"] == "video" && stream["attached_picture"] != true)
+        .map(|stream| stream["several_frames"] == true)
+        .collect()
+}
+
+#[test]
+fn s005_r4_reports_more_than_one_frame() {
+    let Some(engine) = engine() else { return };
+    let programs = programs(&engine);
+    let dir = temp_dir("r4-frames");
+    let moving = ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=1"];
+    let one = [&moving[..], &["-frames:v", "1", "-update", "1"]].concat();
+    let sound = ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"];
+    let one_gif = make(&programs, &dir.join("one.gif"), &one);
+    let many_gif = make(&programs, &dir.join("many.gif"), &moving);
+    let one_mp4 = make(
+        &programs,
+        &dir.join("one.mp4"),
+        &[&moving[..], &["-frames:v", "1", "-pix_fmt", "yuv420p"]].concat(),
+    );
+    let mp4 = clip(&programs, &dir.join("sound.mp4"), "64x48", 1);
+    let mkv = clip(&programs, &dir.join("sound.mkv"), "64x48", 1);
+    let png = picture(&programs, &dir.join("still.png"), "64x48");
+    let jpg = picture(&programs, &dir.join("still.jpg"), "64x48");
+    let webp = make(
+        &programs,
+        &dir.join("still.webp"),
+        &[&one[..], &["-c:v", "libwebp"]].concat(),
+    );
+    let apng = make(
+        &programs,
+        &dir.join("moving.png"),
+        &[&moving[..], &["-f", "apng"]].concat(),
+    );
+    let tone = make(
+        &programs,
+        &dir.join("tone.mp3"),
+        &[&sound[..], &["-c:a", "libmp3lame"]].concat(),
+    );
+    let cover = make(
+        &programs,
+        &dir.join("cover.mp3"),
+        &[
+            "-i",
+            &tone.to_string_lossy(),
+            "-i",
+            &png.to_string_lossy(),
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-c:a",
+            "copy",
+            "-c:v",
+            "png",
+            "-disposition:v",
+            "attached_pic",
+        ],
+    );
+    let queue = queue(engine);
+    for (file, wanted) in [
+        (&one_gif, vec![false]),
+        (&many_gif, vec![true]),
+        (&one_mp4, vec![false]),
+        (&mp4, vec![true]),
+        (&mkv, vec![true]),
+        (&png, vec![false]),
+        (&jpg, vec![false]),
+        (&webp, vec![false]),
+        (&apng, vec![true]),
+        // The cover is an attached picture: no picture stream to count.
+        (&cover, vec![]),
+    ] {
+        let info = info(&run(&queue, &probe(), file));
+        assert_eq!(several_frames(&info), wanted, "{}: {info}", file.display());
+    }
+    let cover = info(&run(&queue, &probe(), &cover));
+    assert!(
+        cover["streams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|stream| stream["attached_picture"] == true),
+        "{cover}"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn s005_r4_video_cut_mid_gop_is_a_video() {
+    let Some(engine) = engine() else { return };
+    let programs = programs(&engine);
+    let dir = temp_dir("r4-mid-gop");
+    // A keyframe every two seconds; cut at a quarter, so the file starts
+    // with frames that need a keyframe it no longer has, as a recording
+    // cut from a stream does.
+    let whole = make(
+        &programs,
+        &dir.join("whole.ts"),
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x48:rate=25:duration=4",
+            "-c:v",
+            "libx264",
+            "-g",
+            "50",
+            "-pix_fmt",
+            "yuv420p",
+            "-f",
+            "mpegts",
+        ],
+    );
+    let bytes = fs::read(&whole).unwrap();
+    let packet = 188;
+    let start = bytes.len() / packet / 4 * packet;
+    let cut = dir.join("cut.ts");
+    fs::write(&cut, &bytes[start..]).unwrap();
+    let queue = queue(engine);
+    let record = run(&queue, &probe(), &cut);
+    assert!(record.failure.is_none(), "{:?}", record.failure);
+    let info = info(&record);
+    // Its first packets decode no frame: unknown, taken as moving.
+    assert_eq!(several_frames(&info), vec![true], "{info}");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn s005_r4_undecodable_picture_cannot_be_read() {
+    let Some(engine) = engine() else { return };
+    let dir = temp_dir("r4-undecodable");
+    let whole = picture(&programs(&engine), &dir.join("whole.png"), "64x48");
+    // The signature and the start of the header survive; the picture does
+    // not. ffprobe still names a PNG stream, but decodes no frame of it.
+    let cut = dir.join("cut.png");
+    let bytes = fs::read(&whole).unwrap();
+    fs::write(&cut, &bytes[..120.min(bytes.len())]).unwrap();
+    let queue = queue(engine);
+    let record = run(&queue, &probe(), &cut);
+    let failure = record.failure.expect("the probe fails");
+    assert_eq!(failure.reason, Reason::CannotRead, "{}", failure.text);
+    assert_eq!(failure.file.as_deref(), Some(cut.as_path()));
+    let _ = fs::remove_dir_all(dir);
+}
+
 #[test]
 fn s005_n1_probe_under_one_second() {
     let Some(engine) = engine() else { return };
@@ -537,8 +690,9 @@ fn s005_r11_names_read_literally() {
 /// What the file a conversion made holds: its container and stream kinds.
 fn check_made(programs: &mediapp_ffmpeg::Programs, path: &Path, format: &str, kinds: &[&str]) {
     if format == "webp" {
-        // FFmpeg does not read animated WebP back; the file's header says
-        // what it is.
+        // FFmpeg reads animated WebP back only from version 9 on (D-047),
+        // and the FFmpeg found on macOS or Linux may be older; the file's
+        // header says what it is.
         let bytes = fs::read(path).unwrap();
         assert_eq!(&bytes[..4], b"RIFF", "{}", path.display());
         assert_eq!(&bytes[8..12], b"WEBP", "{}", path.display());
@@ -675,6 +829,86 @@ fn s005_r5_video_without_audio_and_gif_input() {
     check_made(&programs, &path, "mp4", &["video"]);
     let path = made(&run(&queue, &convert_to("webp"), &gif));
     check_made(&programs, &path, "webp", &[]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// How many frames ffprobe decodes from the first picture stream.
+fn frames_decoded(programs: &mediapp_ffmpeg::Programs, path: &Path) -> u64 {
+    let output = std::process::Command::new(&programs.ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-count_frames",
+            "-show_entries",
+            "stream=nb_read_frames",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+        ])
+        .arg(path)
+        .output()
+        .expect("ffprobe runs");
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("{}: {text}", path.display()))
+}
+
+#[test]
+fn s005_r5_animated_webp_is_an_animation() {
+    let Some(engine) = engine() else { return };
+    let programs = programs(&engine);
+    // The pinned build decodes animated WebP from FFmpeg 9 on (D-047); an
+    // FFmpeg found on macOS or Linux may be older (S005-N2).
+    let decoders = std::process::Command::new(&programs.ffmpeg)
+        .args(["-hide_banner", "-decoders"])
+        .output()
+        .expect("FFmpeg runs");
+    let decoders = String::from_utf8_lossy(&decoders.stdout);
+    if !mediapp_ffmpeg::has_encoder(&decoders, "webp_anim") {
+        if cfg!(windows) {
+            panic!("the pinned build has no animated WebP decoder");
+        }
+        eprintln!("skipped: this FFmpeg has no animated WebP decoder (webp_anim)");
+        return;
+    }
+    let dir = temp_dir("r5-animated-webp");
+    let animated = make(
+        &programs,
+        &dir.join("moving.webp"),
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x48:rate=10:duration=1",
+            "-c:v",
+            "libwebp_anim",
+            "-loop",
+            "0",
+        ],
+    );
+    let queue = queue(engine);
+    let info = info(&run(&queue, &probe(), &animated));
+    assert_eq!(info["container"], "webp_anim", "{info}");
+    let streams = info["streams"].as_array().unwrap();
+    assert_eq!(streams.len(), 1, "{info}");
+    assert_eq!(streams[0]["kind"], "video", "{info}");
+    assert_eq!(
+        (streams[0]["width"].as_u64(), streams[0]["height"].as_u64()),
+        (Some(64), Some(48))
+    );
+    let read: mediapp_ffmpeg::MediaInfo = serde_json::from_value(info.clone()).unwrap();
+    assert_eq!(read.kind(), Some(mediapp_ffmpeg::InputKind::Animation));
+    assert_eq!(frames_decoded(&programs, &animated), 10);
+
+    // An animation converts to every format; GIF and MP4 keep every frame.
+    for format in ["gif", "mp4"] {
+        let path = made(&run(&queue, &convert_to(format), &animated));
+        assert_eq!(path, dir.join(format!("moving.{format}")));
+        check_made(&programs, &path, format, &["video"]);
+        assert_eq!(frames_decoded(&programs, &path), 10, "{format}");
+    }
     let _ = fs::remove_dir_all(dir);
 }
 

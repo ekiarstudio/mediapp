@@ -20,7 +20,7 @@ pub mod test_steps;
 
 pub use child::{ChildProgram, KILL_AFTER, RawEnd, end_all_programs};
 pub use contract::{
-    Engine, Outputs, Progress, Reason, ReserveError, StepContext, StepError, StepRun, Value,
+    Engine, Outputs, Progress, Reason, ReserveError, StepContext, StepError, StepRun, Stop, Value,
 };
 pub use log::{CUT, LOG_FILE, LOG_LIMIT, Log, OLD_LOG_FILE, SECRET, TEXT_LIMIT};
 pub use mediapp_workflow as workflow;

@@ -61,11 +61,12 @@ reader, language and four-look checks for that screen (article XI).
   run" belongs to spec 020.
 - **S002-R2** THE APP SHALL show a sidebar entry only when the feature it
   opens is available in the build (S000), and SHALL hide a group heading
-  that has no entry shown. With this spec alone, the only entry is Settings;
-  spec 010 amends this sentence when Quick Drop arrives.
+  that has no entry shown. With this spec and spec 010, the entries are
+  Quick Drop and Settings.
 - **S002-R3** WHEN the user chooses a sidebar entry, THE APP SHALL show that
   entry's screen, mark the entry as the current one, and leave the keyboard
-  focus on the entry.
+  focus on the entry. A drag of files over the window brings Quick Drop
+  without moving the focus (S010-R3).
 - **S002-R4** THE APP SHALL show the codename at the top of the sidebar, with
   the version in small text below it and a placeholder mark beside it, and
   SHALL show the codename and the version in the window title. The mark is a
@@ -112,9 +113,9 @@ reader, language and four-look checks for that screen (article XI).
 - **S002-R15** THE APP SHALL have a Settings screen, opened from the sidebar,
   with an Appearance section (theme choice and colour) and a Language
   section.
-- **S002-R16** WHILE Settings is the only screen available in the build, THE
-  APP SHALL open on Settings. Spec 010 marks this requirement removed when
-  Quick Drop becomes the opening screen.
+- **S002-R16** (removed 2026-12-14) WHILE Settings is the only screen
+  available in the build, THE APP SHALL open on Settings. Replaced by
+  S010-R1.
 
 ### Start-up and kept choices
 
@@ -322,3 +323,5 @@ None. The question on Windows contrast themes was answered by the owners on
   (D-040): the first window is reduced to fit a smaller main screen (R22);
   a window left partly outside the usable area reopens moved inside, and a
   snapped window reopens at its place before the snap (edge cases).
+- 2026-12-14: spec 010 adds Quick Drop: R2 and R3 amended, R16 removed
+  (D-046).
