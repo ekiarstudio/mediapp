@@ -33,6 +33,7 @@ use mediapp_engine::workflow::{Catalog, UnavailableCode};
 use mediapp_engine::{Engine, Reason, StepContext, StepRun, Stop, Value};
 use mediapp_ffmpeg::{CONVERT, MediaInfo, PROBE};
 
+use super::actions;
 use super::cards::{self, Outcome};
 use super::taking::{self, Taken};
 use super::{Message, Notice, OpenFile, QuickDrop, State, Waiting, WithoutCard};
@@ -456,7 +457,28 @@ impl QuickDrop {
                 .iter()
                 .filter_map(WaitingFile::outcome)
                 .collect();
-            let (cards, without) = cards::cards(&outcomes, unavailable);
+            let (mut cards, without) = cards::cards(&outcomes, unavailable);
+            if cards.iter().any(|card| actions::joins(card.action)) {
+                let mut images: Vec<PathBuf> = state
+                    .files
+                    .iter()
+                    .filter(|file| {
+                        matches!(file.outcome(), Some(Outcome::Usable { actions, .. })
+                            if actions.iter().any(|action| actions::joins(action)))
+                    })
+                    .map(|file| file.path.clone())
+                    .collect();
+                actions::sort_to_join(&mut images);
+                let name = images
+                    .first()
+                    .and_then(|first| first.file_stem())
+                    .map(|stem| stem.to_string_lossy().into_owned());
+                for card in &mut cards {
+                    if actions::joins(card.action) {
+                        card.suggested_name.clone_from(&name);
+                    }
+                }
+            }
             let without = without
                 .into_iter()
                 .map(|(at, reason)| {
@@ -798,7 +820,7 @@ mod tests {
             (2, 2, false)
         );
         // Cards for the files already read.
-        let formats: Vec<&str> = waiting.cards.iter().map(|card| card.format).collect();
+        let formats: Vec<&str> = waiting.cards.iter().map(|card| card.action).collect();
         assert!(
             formats.contains(&"webp") && formats.contains(&"webm"),
             "{formats:?}"
@@ -934,7 +956,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         h.probe.set_available(None);
         let waiting = h.read_all(2);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         // Never reported unavailable while the check ran.
         assert!(
             h.waitings()
@@ -962,7 +984,7 @@ mod tests {
         // Asked again every second.
         assert!(ready.elapsed() < bound(2000), "{:?}", ready.elapsed());
         assert_eq!(waiting.reading_unavailable, None);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         let last = wait_for(bound(2000), "the notice refreshed", || {
             h.waitings()
                 .last()
@@ -1019,7 +1041,7 @@ mod tests {
             *h.probe.broken.lock().unwrap() = None;
             let waiting = h.read_all(2);
             assert_eq!(waiting.reading_unavailable, None);
-            assert_eq!(waiting.cards.len(), 7);
+            assert_eq!(waiting.cards.len(), 13);
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -1102,7 +1124,7 @@ mod tests {
         h.quick_drop.clear_waiting();
         let more = files(&dir, &["b.mp4"]);
         let waiting = h.take_and_read(&more);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1128,7 +1150,7 @@ mod tests {
         release.store(true, Ordering::SeqCst);
         let waiting = h.read_all(3);
         assert_eq!(waiting.without_card.len(), 2);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1215,7 +1237,7 @@ mod tests {
                 .filter(|waiting| !waiting.reading)
                 .cloned()
         });
-        assert_eq!(last.cards.len(), 7);
+        assert_eq!(last.cards.len(), 13);
         for waiting in h.waitings() {
             if waiting.reading {
                 assert!(waiting.cards.is_empty() && waiting.without_card.is_empty());

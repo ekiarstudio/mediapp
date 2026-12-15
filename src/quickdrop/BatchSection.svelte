@@ -6,12 +6,12 @@
   import { expectFocusLoss, first } from './focus.ts';
   import { slotsNeedingFolder } from './names.ts';
   import type { QuickDropState } from './state.svelte.ts';
-  import { ENDED_STATES, type Batch, type Slot } from './types.ts';
+  import { ENDED_STATES, actionName, type Batch, type Slot } from './types.ts';
 
   let { batch, quickDrop, language }: { batch: Batch; quickDrop: QuickDropState; language: Language } = $props();
   const t = (key: TextKey) => translate(language, key);
 
-  const format = $derived(translate(language, `format.${batch.format}`));
+  const action = $derived(actionName(language, batch.action));
   const total = $derived(batch.slots.length);
   const ended = $derived(batch.slots.filter((slot) => ENDED_STATES.includes(slot.state)).length);
   // The summary belongs to a batch whose jobs have all ended; a retry that
@@ -43,12 +43,12 @@
 >
   <div class="head">
     <h3 id={`quick-drop-batch-title-${batch.id}`}>
-      {fill(language, 'quickDrop.batch', { format, ended, total })}
+      {fill(language, 'quickDrop.batch', { action, ended, total })}
     </h3>
     <button
       type="button"
       class="button"
-      aria-label={fill(language, 'quickDrop.cancelBatchNamed', { format })}
+      aria-label={fill(language, 'quickDrop.cancelBatchNamed', { action })}
       onclick={() => quickDrop.cancel({ batch: batch.id })}
     >
       {t('quickDrop.cancelBatch')}

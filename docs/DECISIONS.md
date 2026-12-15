@@ -350,6 +350,17 @@ The owners approved plan 010, after one review, and chose:
   gives the reason a capability is unavailable as a code as well as a
   text. Both are written into those specs with the implementation.
 
+### D-048 · Specs 011 to 017 approved in advance (2026-12-15)
+
+The owners asked for the actions of Quick Drop (specs 011 to 017) in one
+batch and approved their specs and shared plan in advance, after one review
+by another model, as in D-044. They review everything before it is merged.
+They chose:
+- Speed cards 2x and 0.5x, keeping the pitch; crop cards 1:1, 9:16 and 16:9,
+  centred. Other speeds and the free crop come with Tools (S018).
+- Joining images asks only for the name, with one proposed; an exception to
+  S000-R2 that follows S000's naming table.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)

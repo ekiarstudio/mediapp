@@ -235,7 +235,7 @@ export async function pickCard(page: Page, format: string): Promise<void> {
  * then adds both again, so the cards are back beside the batch. */
 export async function showCardsAndBatch(page: Page, video: string, picture: string, timeoutMs: number) {
   await addFiles(page, [video, picture]);
-  expect((await waitFor<string[][]>(page, CARDS, (v) => v.length === 7, timeoutMs)).length).toBe(7);
+  expect((await waitFor<string[][]>(page, CARDS, (v) => v.length === 13, timeoutMs)).length).toBe(13);
   await pickCard(page, 'WebM');
   // The batch is there and the waiting files are emptied (S010-R19). The
   // two notices come apart in time, so both are waited for: otherwise the
@@ -244,7 +244,7 @@ export async function showCardsAndBatch(page: Page, video: string, picture: stri
   const pickedShown = `[document.querySelectorAll('.batch .job').length, document.querySelectorAll('.card').length]`;
   expect(await waitFor<number[]>(page, pickedShown, (v) => v[0] > 0 && v[1] === 0, timeoutMs)).toEqual([1, 0]);
   await addFiles(page, [video, picture]);
-  expect((await waitFor<string[][]>(page, CARDS, (v) => v.length === 7, timeoutMs)).length).toBe(7);
+  expect((await waitFor<string[][]>(page, CARDS, (v) => v.length === 13, timeoutMs)).length).toBe(13);
 }
 
 /** Cancels every job with the batch list's "Cancel all", if one is still

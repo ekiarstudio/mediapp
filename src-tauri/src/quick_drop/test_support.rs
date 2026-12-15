@@ -30,7 +30,7 @@ use mediapp_engine::{
     Config as QueueConfig, Engine, Limits, OutputRequest, Outputs, Queue, Reason, Registry,
     StepContext, StepError, StepRun, Value,
 };
-use mediapp_ffmpeg::{CONVERT, FORMATS, MediaInfo, PROBE, StreamInfo};
+use mediapp_ffmpeg::{CONVERT, CROP, FORMATS, JOIN, MUTE, MediaInfo, PROBE, SPEED, StreamInfo};
 
 use super::taking;
 use super::{Config, ListFiles, Notice, Opener, Parts, Pickers, QuickDrop, Waiting};
@@ -255,8 +255,28 @@ impl FakeConvert {
             default: Literal::Text(formats[0].into()),
             secret: false,
         }];
+        // The other actions, as far as Quick Drop needs them.
+        let mut capabilities = vec![convert];
+        for capability in [SPEED, MUTE, CROP] {
+            let mut edit = CapabilityDescription::new(capability);
+            edit.inputs = vec![Port::file("file", Kind::Video, Files::One)];
+            edit.results = vec![Port::file("file", Kind::Video, Files::One)];
+            capabilities.push(edit);
+        }
+        let mut join = CapabilityDescription::new(JOIN);
+        join.inputs = vec![Port::file("files", Kind::Video, Files::Several)];
+        join.results = vec![Port::file("file", Kind::Video, Files::One)];
+        join.settings = ["format", "name"]
+            .map(|name| SettingDescription {
+                name: name.into(),
+                value: SettingType::Text { one_of: None },
+                default: Literal::Text(String::new()),
+                secret: false,
+            })
+            .to_vec();
+        capabilities.push(join);
         FakeConvert {
-            capabilities: vec![convert],
+            capabilities,
             available: Mutex::new(Ok(())),
             failing: AtomicBool::new(true),
             gate: AtomicBool::new(false),
@@ -282,8 +302,10 @@ impl Engine for FakeConvert {
 
     fn run(&self, step: &StepRun, cx: &StepContext) -> Result<Outputs, StepError> {
         let name = name_of(step);
-        let Some(Value::File(source)) = step.inputs.get("file") else {
-            return Err(StepError::new(Reason::Other, "no file"));
+        let source = match (step.inputs.get("file"), step.inputs.get("files")) {
+            (Some(Value::File(source)), _) => source,
+            (_, Some(Value::Files(sources))) => &sources[0],
+            _ => return Err(StepError::new(Reason::Other, "no file")),
         };
         let folder = match &step.destination {
             Some(folder) => folder.clone(),
@@ -310,7 +332,11 @@ impl Engine for FakeConvert {
         }
         // The output's path and name come from the engine's rules (S004).
         let format = step.text("format").unwrap_or("mp4");
-        let mut output = cx.output(&OutputRequest::new(format))?;
+        let mut request = OutputRequest::new(format);
+        if let Some(name) = step.text("name") {
+            request = request.named(name);
+        }
+        let mut output = cx.output(&request)?;
         output
             .file()
             .and_then(|file| {

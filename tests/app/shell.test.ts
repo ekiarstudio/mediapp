@@ -235,7 +235,7 @@ test('s002_r30_spanish_at_200_percent_fits', { timeout: BUILD_MS + TITLE_MS + 5 
     // Then with seven cards, five of which say how many files they apply
     // to, beside a batch with a running job (S010-N5).
     await showCardsAndBatch(page, video, picture, CARDS_MS);
-    expect((await page.evaluate<string[][]>(CARDS)).filter(([, count]) => count !== '').length).toBe(5);
+    expect((await page.evaluate<string[][]>(CARDS)).filter(([, count]) => count !== '').length).toBe(11);
     expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
     // Then Settings, opened by its entry, in Spanish and in English.
     await page.evaluate(`document.querySelector('[data-entry="settings"]').click()`);
@@ -247,7 +247,7 @@ test('s002_r30_spanish_at_200_percent_fits', { timeout: BUILD_MS + TITLE_MS + 5 
     // Quick Drop again, in English, with the same cards and batch.
     await page.evaluate(`document.querySelector('[data-entry="quick-drop"]').click()`);
     const shown = `[document.querySelectorAll('.card').length, document.querySelectorAll('.batch').length]`;
-    expect(await settled<number[]>(page, shown, (v) => v[0] === 7 && v[1] === 1)).toEqual([7, 1]);
+    expect(await settled<number[]>(page, shown, (v) => v[0] === 13 && v[1] === 1)).toEqual([13, 1]);
     expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
     // Nothing left running, so the window closes without the question.
     await cancelEverything(page, 60_000);

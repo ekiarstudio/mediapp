@@ -19,6 +19,9 @@
 //!   processor steps the queue runs at once.
 
 mod convert;
+mod edit;
+mod gif;
+mod join;
 mod locate;
 mod probe;
 mod space;
@@ -39,6 +42,8 @@ use mediapp_engine::workflow::{
 use mediapp_engine::{Engine, Limits, Outputs, Reason, StepContext, StepError, StepRun, Value};
 
 pub use convert::{FORMATS, allowed, classify, progress_of};
+pub use edit::{RATIOS, own_format};
+pub use join::JOIN_FORMATS;
 pub use locate::{
     BUNDLED_FOLDER, Expect, OVERRIDE_VAR, Pinned, Programs, Search, check, has_encoder, locate,
     pinned, reported_version, version_matches,
@@ -50,6 +55,18 @@ pub const PROBE: &str = "media.probe";
 
 /// The capability that converts a file to another container (S005-R5).
 pub const CONVERT: &str = "media.convert";
+
+/// Changes a video's speed (spec 014).
+pub const SPEED: &str = "media.speed";
+
+/// Takes the sound out of a video (spec 015).
+pub const MUTE: &str = "media.mute";
+
+/// Crops a video to a shape (spec 016).
+pub const CROP: &str = "media.crop";
+
+/// Joins images into an animation or a video (spec 017).
+pub const JOIN: &str = "media.join";
 
 /// The reason given while the programs are still being checked.
 pub const CHECKING: &str = "FFmpeg is still being checked; try again in a moment";
@@ -191,15 +208,54 @@ fn descriptions() -> Vec<CapabilityDescription> {
     let mut convert = CapabilityDescription::new(CONVERT);
     convert.inputs = vec![media("file")];
     convert.results = vec![media("file")];
-    convert.settings = vec![SettingDescription {
-        name: "format".into(),
-        value: SettingType::Text {
-            one_of: Some(FORMATS.iter().map(|format| (*format).to_owned()).collect()),
+    convert.settings = vec![choice("format", &FORMATS)];
+
+    let edit = |name: &str, settings: Vec<SettingDescription>| {
+        let mut edit = CapabilityDescription::new(name);
+        edit.inputs = vec![media("file")];
+        edit.results = vec![media("file")];
+        edit.settings = settings;
+        edit
+    };
+    let speed = SettingDescription {
+        name: "speed".into(),
+        // What FFmpeg's sound filter takes in one go, and no faster than
+        // anyone can follow.
+        value: SettingType::Number {
+            min: Some(0.5),
+            max: Some(100.0),
         },
-        default: Literal::Text(FORMATS[0].into()),
+        default: Literal::Number(2.into()),
         secret: false,
-    }];
-    vec![probe, convert]
+    };
+    let name = SettingDescription {
+        name: "name".into(),
+        value: SettingType::Text { one_of: None },
+        default: Literal::Text(String::new()),
+        secret: false,
+    };
+    let mut join = edit(JOIN, vec![choice("format", &JOIN_FORMATS), name]);
+    join.inputs = vec![Port::file("files", Kind::Video, Files::Several)];
+    vec![
+        probe,
+        convert,
+        edit(SPEED, vec![speed]),
+        edit(MUTE, Vec::new()),
+        edit(CROP, vec![choice("ratio", &RATIOS)]),
+        join,
+    ]
+}
+
+/// A text setting that takes one of these values, the first by default.
+fn choice(name: &str, values: &[&str]) -> SettingDescription {
+    SettingDescription {
+        name: name.into(),
+        value: SettingType::Text {
+            one_of: Some(values.iter().map(|value| (*value).to_owned()).collect()),
+        },
+        default: Literal::Text(values[0].into()),
+        secret: false,
+    }
 }
 
 impl Engine for FfmpegEngine {
@@ -215,6 +271,17 @@ impl Engine for FfmpegEngine {
         let programs = self
             .programs()
             .map_err(|unavailable| StepError::new(Reason::Other, unavailable.reason))?;
+        if step.capability == JOIN {
+            let images = match step.inputs.get("files") {
+                Some(Value::Files(given)) => given
+                    .iter()
+                    .map(|path| readable(path))
+                    .collect::<Result<Vec<_>, _>>()?,
+                _ => return Err(StepError::new(Reason::Other, "the step was given no files")),
+            };
+            let path = join::run(&programs, self.threads, step, cx, &images)?;
+            return Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]));
+        }
         let input = input_file(step)?;
         match step.capability.as_str() {
             PROBE => {
@@ -229,6 +296,10 @@ impl Engine for FfmpegEngine {
             }
             CONVERT => {
                 let path = convert::run(&programs, self.threads, step, cx, &input)?;
+                Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]))
+            }
+            SPEED | MUTE | CROP => {
+                let path = edit::run(&programs, self.threads, step, cx, &input)?;
                 Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]))
             }
             other => Err(StepError::new(
@@ -246,6 +317,11 @@ fn input_file(step: &StepRun) -> Result<PathBuf, StepError> {
     let Some(Value::File(given)) = step.inputs.get("file") else {
         return Err(StepError::new(Reason::Other, "the step was given no file"));
     };
+    readable(given)
+}
+
+/// The absolute path of a file that exists and can be opened (S005-R8).
+fn readable(given: &Path) -> Result<PathBuf, StepError> {
     let path = std::path::absolute(given).map_err(|error| {
         StepError::new(Reason::of_read(&error), format!("{error}")).with_file(given)
     })?;

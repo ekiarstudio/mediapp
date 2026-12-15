@@ -227,11 +227,12 @@ async fn quick_drop_clear_waiting(
 /// Starts a card's action as one batch, or answers why not (R19 to R21).
 #[tauri::command]
 async fn quick_drop_pick(
-    format: String,
+    action: String,
     revision: u64,
+    name: Option<String>,
     quick_drop: tauri::State<'_, Arc<QuickDrop>>,
 ) -> Result<u64, Refusal> {
-    quick_drop.pick(&format, revision)
+    quick_drop.pick(&action, revision, name.as_deref())
 }
 
 /// Cancels one job, a batch, or every Quick Drop job (R28).
@@ -885,7 +886,17 @@ mod tests {
         // The programs are checked in the background: starting never waits.
         assert!(started.elapsed() < Duration::from_secs(1));
         let ids: Vec<&str> = registry.capability_ids().collect();
-        assert_eq!(ids, ["media.convert", "media.probe"]);
+        assert_eq!(
+            ids,
+            [
+                "media.convert",
+                "media.crop",
+                "media.join",
+                "media.mute",
+                "media.probe",
+                "media.speed"
+            ]
+        );
     }
 
     #[test]

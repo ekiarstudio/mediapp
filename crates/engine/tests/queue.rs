@@ -504,6 +504,9 @@ fn percent(progress: Progress) -> f64 {
 
 #[test]
 fn s003_r14_progress_rate_and_average() {
+    // As long as the widest gap allowed here needs for five reports: a slow
+    // runner reports less often.
+    let ms = |ms: u64| bound(ms).as_millis() as u64;
     let (queue, _) = start(ROOMY);
     let mut watch = Watch::new(&queue);
     let job = submit_one(
@@ -511,12 +514,12 @@ fn s003_r14_progress_rate_and_average() {
         &workflow(
             vec![],
             vec![
-                step("long", "test.wait").set("ms", 1200),
-                step("short", "test.wait").set("ms", 500),
+                step("long", "test.wait").set("ms", ms(1200)),
+                step("short", "test.wait").set("ms", ms(500)),
                 step("both", "test.join")
                     .step_result("first", "long", "text")
                     .step_result("second", "short", "text")
-                    .set("ms", 300),
+                    .set("ms", ms(300)),
             ],
             vec![],
         ),

@@ -16,6 +16,7 @@
 //! batches (R26 to R32). Each holds a weak reference and ends with Quick
 //! Drop.
 
+pub mod actions;
 pub mod batches;
 pub mod cards;
 pub mod platform;
@@ -671,7 +672,7 @@ mod tests {
             .push_back(Some(paths.clone()));
         h.quick_drop.choose();
         let waiting = h.read_all(2);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         let taken: Vec<PathBuf> = h
             .quick_drop
             .outcomes()
@@ -732,7 +733,7 @@ mod tests {
         // The destination question counts too.
         let locked = files(&dir, &["locked.mp4"]);
         let waiting = h.take_and_read(&locked);
-        let batch = h.quick_drop.pick("webp", waiting.revision).unwrap();
+        let batch = h.quick_drop.pick("webp", waiting.revision, None).unwrap();
         wait_for(bound(5000), "the destination question", || {
             h.quick_drop
                 .snapshot()
@@ -750,7 +751,7 @@ mod tests {
     /// Converts one file and gives its job once done.
     fn done_job(h: &Harness, path: &Path) -> (u64, PathBuf) {
         let waiting = h.take_and_read(&[path.to_path_buf()]);
-        let batch = h.quick_drop.pick("webp", waiting.revision).unwrap();
+        let batch = h.quick_drop.pick("webp", waiting.revision, None).unwrap();
         let view = h.batch_ended(batch);
         let slot = &view.slots[0];
         assert_eq!(slot.state, "done");
@@ -775,7 +776,7 @@ mod tests {
         // Only the result of a done job of Quick Drop.
         assert_eq!(h.quick_drop.open(9999), Err(Refusal::code("noResult")));
         let waiting = h.take_and_read(&files(&dir, &["long.mp4"]));
-        let batch = h.quick_drop.pick("webp", waiting.revision).unwrap();
+        let batch = h.quick_drop.pick("webp", waiting.revision, None).unwrap();
         let running = wait_for(bound(5000), "the job running", || {
             h.slots(batch)
                 .into_iter()
@@ -952,7 +953,7 @@ mod tests {
         assert!(waiting.reading && waiting.cards.is_empty(), "{waiting:?}");
         h.quick_drop.clear_waiting();
         let waiting = h.take_and_read(&files(&dir, &["a.mp4"]));
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         gate.store(true, Ordering::SeqCst);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -980,7 +981,7 @@ mod tests {
         assert!(waiting.reading, "{waiting:?}");
         assert!(waiting.cards.is_empty() && waiting.without_card.is_empty());
         assert_eq!(
-            h.quick_drop.pick("webp", waiting.revision),
+            h.quick_drop.pick("webp", waiting.revision, None),
             Err(Refusal::code("reading"))
         );
         assert!(
@@ -990,7 +991,7 @@ mod tests {
         );
         gate.store(true, Ordering::SeqCst);
         let waiting = h.read_all(2);
-        assert_eq!(waiting.cards.len(), 7);
+        assert_eq!(waiting.cards.len(), 13);
         let _ = std::fs::remove_dir_all(dir);
     }
 

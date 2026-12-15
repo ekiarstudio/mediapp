@@ -9,6 +9,7 @@
   import { expectFocusLoss, first, restoreFocus } from '../quickdrop/focus.ts';
   import type { QuickDropState } from '../quickdrop/state.svelte.ts';
   import type { Card } from '../quickdrop/types.ts';
+  import { tick } from 'svelte';
 
   let { quickDrop, language }: { quickDrop: QuickDropState; language: Language } = $props();
   const t = (key: TextKey) => translate(language, key);
@@ -48,6 +49,40 @@
   onMount(() => () => {
     quickDrop.focusBatch = null;
   });
+
+  const cardOf = (action: string) => first(`[data-action="${action}"]`);
+
+  /** The field shows with its name selected and the focus in it (S017-R2). */
+  function nameField(input: HTMLInputElement) {
+    input.focus();
+    input.select();
+    // If the form goes away on its own, the focus returns to the card.
+    expectFocusLoss(input, cardOf(quickDrop.naming?.action ?? ''), chooseButton);
+  }
+
+  /** Escape in the form leaves it, as Cancel does (S017-R3). */
+  const escapeLeaves = (card: Card) => (form: HTMLElement) => {
+    const onkeydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      leaveNaming(card);
+    };
+    form.addEventListener('keydown', onkeydown);
+    return () => form.removeEventListener('keydown', onkeydown);
+  };
+
+  function startNaming(card: Card, name: FormDataEntryValue | null) {
+    // The batch that starts takes the focus (R37).
+    quickDrop.pick(card, typeof name === 'string' ? name : '');
+  }
+
+  /** Cancel keeps the files and the cards and returns to the card (S017-R3). */
+  async function leaveNaming(card: Card) {
+    quickDrop.cancelNaming();
+    await tick();
+    cardOf(card.action)()?.focus();
+  }
 
   const chooseButton = first('[data-focus="choose"]');
 
@@ -118,22 +153,22 @@
     <section class="group" aria-labelledby="quick-drop-actions">
       <h2 id="quick-drop-actions">{t('quickDrop.actions')}</h2>
       <ul class="cards">
-        {#each cards as card (card.format)}
+        {#each cards as card (card.action)}
           {@const count = cardCount(card)}
           <li>
             <button
               type="button"
               class="card"
               aria-disabled={card.unavailable ? 'true' : undefined}
-              aria-describedby={card.unavailable ? `card-reason-${card.format}` : undefined}
-              onclick={() => quickDrop.pick(card)}
+              aria-describedby={card.unavailable ? `card-reason-${card.action}` : undefined}
+              data-action={card.action}
+              aria-expanded={quickDrop.naming?.action === card.action ? 'true' : undefined}
+              onclick={() => quickDrop.choice(card)}
             >
-              <span class="card-name">
-                {fill(language, 'quickDrop.card', { format: quickDrop.formatName(card.format) })}
-              </span>
+              <span class="card-name">{quickDrop.actionName(card.action)}</span>
               {#if count}<span class="card-count">{count}</span>{/if}
               {#if card.unavailable}
-                <span class="card-count" id={`card-reason-${card.format}`}>
+                <span class="card-count" id={`card-reason-${card.action}`}>
                   {fill(language, 'quickDrop.cardUnavailable', { reason: unavailableText(card.unavailable) })}
                 </span>
               {/if}
@@ -142,6 +177,35 @@
         {/each}
       </ul>
     </section>
+  {/if}
+
+  {#if quickDrop.naming}
+    {@const naming = quickDrop.naming}
+    <form
+      class="naming"
+      aria-label={quickDrop.actionName(naming.action)}
+      onsubmit={(event) => {
+        event.preventDefault();
+        startNaming(naming, new FormData(event.currentTarget).get('name'));
+      }}
+      {@attach escapeLeaves(naming)}
+    >
+      <label for="quick-drop-name">{t('quickDrop.nameLabel')}</label>
+      <div class="naming-row">
+        <input
+          id="quick-drop-name"
+          name="name"
+          type="text"
+          class="field"
+          autocomplete="off"
+          spellcheck="false"
+          value={naming.suggestedName ?? ''}
+          {@attach nameField}
+        />
+        <button type="submit" class="button main">{t('quickDrop.nameStart')}</button>
+        <button type="button" class="button" onclick={() => leaveNaming(naming)}>{t('quickDrop.nameCancel')}</button>
+      </div>
+    </form>
   {/if}
 
   {#if refusalText}
@@ -293,6 +357,39 @@
     font: inherit;
     text-align: start;
     cursor: pointer;
+  }
+
+  .naming {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--colour-accent);
+    border-radius: var(--radius-md);
+    background: var(--colour-surface);
+  }
+
+  .naming label {
+    font-weight: var(--weight-bold);
+  }
+
+  .naming-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .field {
+    flex: 1 1 min(var(--card-min), var(--full-size));
+    min-width: 0;
+    min-height: var(--target-size);
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-width) solid var(--colour-control-border);
+    border-radius: var(--radius-md);
+    background: var(--colour-surface-raised);
+    color: var(--colour-text);
+    font: inherit;
   }
 
   .card:hover {

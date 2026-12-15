@@ -12,7 +12,7 @@ import { en } from '../../src/i18n/en.ts';
 import { es } from '../../src/i18n/es.ts';
 import { fill, formatPercent, plural, type Language } from '../../src/i18n/index.ts';
 import { slotsNeedingFolder } from '../../src/quickdrop/names.ts';
-import { NO_WAITING, type Batch, type Card, type Slot, type Waiting } from '../../src/quickdrop/types.ts';
+import { NO_WAITING, actionName, type Batch, type Card, type Slot, type Waiting } from '../../src/quickdrop/types.ts';
 import {
   mockCore,
   mockSystemLanguages,
@@ -49,8 +49,8 @@ afterEach(() => {
 // ---- Helpers -------------------------------------------------------------
 
 const waiting = (over: Partial<Waiting> = {}): Waiting => ({ ...NO_WAITING, revision: 7, ...over });
-const card = (format: Card['format'], applies = 1, usable = applies, extra: Partial<Card> = {}): Card => ({
-  format,
+const card = (action: Card['action'], applies = 1, usable = applies, extra: Partial<Card> = {}): Card => ({
+  action,
   applies,
   usable,
   ...extra,
@@ -70,7 +70,7 @@ const batch = (over: Partial<Batch> = {}): Batch => {
   const slots = over.slots ?? [slot()];
   return {
     id: 1,
-    format: 'webp',
+    action: 'webp',
     ended: slots.filter((s) => ['done', 'failed', 'cancelled'].includes(s.state)).length,
     total: slots.length,
     slots,
@@ -102,8 +102,8 @@ const send = (notice: Parameters<typeof sendQuickDrop>[0]) => {
   sendQuickDrop(notice);
   flushSync();
 };
-const cardButton = (language: Language, format: string) =>
-  screen.getByRole('button', { name: new RegExp(fill(language, 'quickDrop.card', { format })) });
+const cardButton = (language: Language, action: Card['action']) =>
+  screen.getByRole('button', { name: new RegExp(actionName(language, action)) });
 const cardItems = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('.card'));
 
 /** What a screen reader reads for a control. */
@@ -240,8 +240,8 @@ test('s010_r16_card_says_how_many', async () => {
     });
     const cards = cardItems();
     expect(cards.map((li) => li.querySelector('.card-name')?.textContent)).toEqual([
-      fill(language, 'quickDrop.card', { format: 'MP4' }),
-      fill(language, 'quickDrop.card', { format: 'PNG' }),
+      actionName(language, 'mp4'),
+      actionName(language, 'png'),
     ]);
     // Only a card that does not apply to every usable file says how many.
     expect(within(cards[0]).getByText(fill(language, 'quickDrop.cardCount', { applies: 3, usable: 5 }))).toBeTruthy();
@@ -285,9 +285,9 @@ test('s010_r19_card_click_picks', async () => {
       snapshot: { waiting: waiting({ revision: 9, total: 2, cards: [card('webp', 2), card('jpg', 1, 2)] }) },
     });
     const user = userEvent.setup();
-    await user.click(cardButton(language, 'WebP'));
+    await user.click(cardButton(language, 'webp'));
     // The pick sends the cards' revision.
-    expect(sent(calls, 'quick_drop_pick')).toEqual([{ format: 'webp', revision: 9 }]);
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'webp', revision: 9, name: null }]);
     // A refusal because the files changed keeps the cards the page has and
     // says so; the core's next notice brings the new ones.
     expect(screen.getByRole('alert').textContent).toBe(text['quickDrop.refusal.changed']);
@@ -296,7 +296,7 @@ test('s010_r19_card_click_picks', async () => {
     answers.quick_drop_pick = () => {
       throw { code: 'reading' };
     };
-    await user.click(cardButton(language, 'WebP'));
+    await user.click(cardButton(language, 'webp'));
     expect(screen.getByRole('alert').textContent).toBe(text['quickDrop.refusal.reading']);
     expect(cardItems()).toHaveLength(2);
   });
@@ -308,7 +308,7 @@ test('s010_r20_unavailable_card_reachable_with_reason', async () => {
       snapshot: { waiting: waiting({ total: 1, cards: [card('png', 1, 1, { unavailable: 'other-version' })] }) },
     });
     const user = userEvent.setup();
-    const png = cardButton(language, 'PNG');
+    const png = cardButton(language, 'png');
     // Not `disabled`: it stays in the tab order and its reason is read.
     expect(png.hasAttribute('disabled')).toBe(false);
     expect(png.getAttribute('aria-disabled')).toBe('true');
@@ -334,7 +334,7 @@ test('s010_r21_refusal_shown', async () => {
     };
     await start(language, { answers, snapshot: { waiting: waiting({ total: 1, cards: [card('png')] }) } });
     const user = userEvent.setup();
-    await user.click(cardButton(language, 'PNG'));
+    await user.click(cardButton(language, 'png'));
     // The reason is in the language of the moment, never the queue's
     // English text, and the cards stay (R21).
     expect(screen.getByRole('alert').textContent).toBe(text['quickDrop.refusal.refused']);
@@ -344,7 +344,7 @@ test('s010_r21_refusal_shown', async () => {
     answers.quick_drop_pick = () => {
       throw { code: 'missing' };
     };
-    await user.click(cardButton(language, 'PNG'));
+    await user.click(cardButton(language, 'png'));
     expect(screen.getByRole('alert').textContent).toBe(
       fill(language, 'quickDrop.cardUnavailable', { reason: text['unavailable.missing'] }),
     );
@@ -491,7 +491,8 @@ test('s010_r27_ended_of_total', async () => {
       slot({ slot: 2, job: 12, name: 'c.mp4', state: 'waiting' }),
     ];
     await start(language, { snapshot: { batches: [batch({ slots })] } });
-    const heading = (ended: number) => fill(language, 'quickDrop.batch', { format: 'WebP', ended, total: 3 });
+    const heading = (ended: number) =>
+      fill(language, 'quickDrop.batch', { action: actionName(language, 'webp'), ended, total: 3 });
     expect(nameOf(screen.getByRole('heading', { level: 3 }))).toBe(heading(1));
     send({ jobs: [slot({ slot: 1, job: 11, name: 'b.mp4', state: 'failed', failure: 'other' })] });
     expect(nameOf(screen.getByRole('heading', { level: 3 }))).toBe(heading(2));
@@ -507,7 +508,7 @@ test('s010_r28_cancel_job_batch_and_everything', async () => {
     const calls = await start(language, { snapshot: { batches: [batch({ id: 6, slots })] } });
     const user = userEvent.setup();
     await user.click(button(fill(language, 'quickDrop.cancelNamed', { name: 'b.mp4' })));
-    await user.click(button(fill(language, 'quickDrop.cancelBatchNamed', { format: 'WebP' })));
+    await user.click(button(fill(language, 'quickDrop.cancelBatchNamed', { action: actionName(language, 'webp') })));
     await user.click(button(text['quickDrop.cancelAll']));
     expect(sent(calls, 'quick_drop_cancel')).toEqual([
       { target: { job: 11 } },
@@ -646,7 +647,7 @@ test('s010_r35_more_batches_while_others_run', async () => {
   send({
     batchAdded: batch({
       id: 2,
-      format: 'png',
+      action: 'png',
       slots: [slot({ batch: 2, job: 40, name: 'pic.jpg', state: 'waiting' })],
     }),
   });
@@ -660,7 +661,7 @@ test('s010_r35_more_batches_while_others_run', async () => {
 test('s010_r37_focus_moves_to_new_batch', async () => {
   const answers: NonNullable<CoreOptions['answers']> = { quick_drop_pick: () => 5 };
   await start('en', { answers, snapshot: { waiting: waiting({ total: 1, cards: [card('webp')] }) } });
-  await userEvent.setup().click(cardButton('en', 'WebP'));
+  await userEvent.setup().click(cardButton('en', 'webp'));
   // The notice that adds the batch comes after the answer.
   send({ batchAdded: batch({ id: 5, slots: [slot({ batch: 5 })] }) });
   await waitFor(() => expect(document.activeElement).toBe(document.getElementById('quick-drop-batch-5')));
@@ -794,7 +795,7 @@ test('s010_r36_announces_without_moving_focus', async () => {
     send({ batchEnded: { batch: 1, done: 0, failed: 3, cancelled: 0 } });
     expect(status()).toBe(
       fill(language, 'announce.batchEnded', {
-        format: 'WebP',
+        action: actionName(language, 'webp'),
         summary: fill(language, 'quickDrop.summary', { done: 0, failed: 3, cancelled: 0 }),
       }),
     );
@@ -861,11 +862,11 @@ test('s010_n4_tab_order_follows_layout', async () => {
       text['entry.settings'],
       text['quickDrop.choose'],
       text['quickDrop.clear'],
-      expect.stringContaining(fill(language, 'quickDrop.card', { format: 'MP4' })),
-      expect.stringContaining(fill(language, 'quickDrop.card', { format: 'PNG' })),
+      expect.stringContaining(actionName(language, 'mp4')),
+      expect.stringContaining(actionName(language, 'png')),
       text['quickDrop.cancelAll'],
       text['quickDrop.clearEnded'],
-      fill(language, 'quickDrop.cancelBatchNamed', { format: 'WebP' }),
+      fill(language, 'quickDrop.cancelBatchNamed', { action: actionName(language, 'webp') }),
       fill(language, 'quickDrop.cancelNamed', { name: 'clip.mp4' }),
       fill(language, 'quickDrop.openNamed', { name: 'b.mp4' }),
       fill(language, 'quickDrop.showNamed', { name: 'b.mp4' }),
@@ -943,7 +944,7 @@ test('s010_r36_open_question_has_its_own_live_region_and_repeats_on_close', asyn
   send({ batchEnded: { batch: 1, done: 0, failed: 1, cancelled: 0 } });
   send({ batchEnded: { batch: 1, done: 1, failed: 0, cancelled: 0 } });
   const said = fill('en', 'announce.batchEnded', {
-    format: 'WebP',
+    action: actionName('en', 'webp'),
     summary: fill('en', 'quickDrop.summary', { done: 1, failed: 0, cancelled: 0 }),
   });
   expect(inside()).toBe(said);
@@ -1007,13 +1008,13 @@ test('s010_r21_refusal_goes_when_the_files_change_or_are_cleared', async () => {
   };
   await start('en', { answers, snapshot: { waiting: waiting({ revision: 9, total: 2, cards: [card('webp', 2)] }) } });
   const user = userEvent.setup();
-  await user.click(cardButton('en', 'WebP'));
+  await user.click(cardButton('en', 'webp'));
   expect(screen.getByRole('alert')).toBeTruthy();
   // The core's next notice has other files: the refusal was about the old.
   send({ waiting: waiting({ revision: 10, total: 2, cards: [card('webp', 2)] }) });
   expect(screen.queryByRole('alert')).toBeNull();
   // A notice about the same files keeps what the user was told.
-  await user.click(cardButton('en', 'WebP'));
+  await user.click(cardButton('en', 'webp'));
   send({ waiting: waiting({ revision: 10, total: 2, cards: [card('webp', 2)] }) });
   expect(screen.getByRole('alert')).toBeTruthy();
   // Clear files empties the screen, the refusal included.
@@ -1025,7 +1026,7 @@ test('s010_r37_pending_focus_is_dropped_when_the_screen_goes_away', async () => 
   const answers: NonNullable<CoreOptions['answers']> = { quick_drop_pick: () => 5 };
   await start('en', { answers, snapshot: { waiting: waiting({ total: 1, cards: [card('webp')] }) } });
   const user = userEvent.setup();
-  await user.click(cardButton('en', 'WebP'));
+  await user.click(cardButton('en', 'webp'));
   // The user leaves before the batch is on the page, and comes back.
   await user.click(screen.getByRole('button', { name: 'Settings' }));
   await user.click(screen.getByRole('button', { name: 'Quick Drop' }));
@@ -1112,4 +1113,186 @@ test('s010_n4_focus_the_user_moved_is_not_taken_back', async () => {
   send({ jobs: [slot({ slot: 0, job: 10, state: 'cancelled' })] });
   await later();
   expect(document.activeElement).toBe(choose);
+});
+
+// ---- Specs 014 to 017: the new cards and the name of a join ------------------
+
+const joinCard = (action: 'join-gif' | 'join-webp' | 'join-mp4' = 'join-gif', extra: Partial<Card> = {}) =>
+  card(action, 3, 3, { suggestedName: 'frame01', ...extra });
+
+test('s014_r1_speed_cards_named_and_picked', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, {
+      snapshot: { waiting: waiting({ revision: 4, total: 1, cards: [card('speed-2x'), card('speed-0.5x')] }) },
+    });
+    expect(cardItems().map((li) => li.querySelector('.card-name')?.textContent)).toEqual([
+      text['action.speed-2x'],
+      text['action.speed-0.5x'],
+    ]);
+    expect(text['action.speed-2x']).toBe(language === 'en' ? 'Speed 2x' : 'Velocidad 2x');
+    await userEvent.setup().click(cardButton(language, 'speed-0.5x'));
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'speed-0.5x', revision: 4, name: null }]);
+  });
+});
+
+test('s015_r1_mute_card_named_and_batch_heading', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, { snapshot: { waiting: waiting({ total: 1, cards: [card('mute')] }) } });
+    expect(text['action.mute']).toBe(language === 'en' ? 'Mute' : 'Silenciar');
+    await userEvent.setup().click(cardButton(language, 'mute'));
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'mute', revision: 7, name: null }]);
+    send({ batchAdded: batch({ id: 2, action: 'mute', slots: [slot({ batch: 2 })] }) });
+    const heading = document.getElementById('quick-drop-batch-title-2')!;
+    expect(heading.textContent!.trim()).toBe(
+      fill(language, 'quickDrop.batch', { action: text['action.mute'], ended: 0, total: 1 }),
+    );
+    // The named cancel button and the announcement use the same name.
+    expect(button(fill(language, 'quickDrop.cancelBatchNamed', { action: text['action.mute'] }))).toBeTruthy();
+    send({ batchEnded: { batch: 2, done: 1, failed: 0, cancelled: 0 } });
+    expect(document.querySelector('[role="status"]')!.textContent).toContain(text['action.mute']);
+  });
+});
+
+test('s016_r1_crop_cards_named_and_picked', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, {
+      snapshot: {
+        waiting: waiting({ total: 1, cards: [card('crop-1x1'), card('crop-9x16'), card('crop-16x9')] }),
+      },
+    });
+    expect(cardItems().map((li) => li.querySelector('.card-name')?.textContent)).toEqual([
+      language === 'en' ? 'Crop to 1:1' : 'Recortar a 1:1',
+      language === 'en' ? 'Crop to 9:16' : 'Recortar a 9:16',
+      language === 'en' ? 'Crop to 16:9' : 'Recortar a 16:9',
+    ]);
+    expect(text['action.crop-9x16']).toContain('9:16');
+    await userEvent.setup().click(cardButton(language, 'crop-16x9'));
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'crop-16x9', revision: 7, name: null }]);
+  });
+});
+
+test('s017_r1_join_cards_named', async () => {
+  await eachLanguage(async (language) => {
+    await start(language, {
+      snapshot: {
+        waiting: waiting({ total: 3, cards: [joinCard('join-gif'), joinCard('join-webp'), joinCard('join-mp4')] }),
+      },
+    });
+    expect(cardItems().map((li) => li.querySelector('.card-name')?.textContent)).toEqual(
+      (['join-gif', 'join-webp', 'join-mp4'] as const).map((id) => actionName(language, id)),
+    );
+    expect(actionName('en', 'join-gif')).toBe('Join into GIF');
+    expect(actionName('es', 'join-webp')).toBe('Unir en WebP');
+  });
+});
+
+test('s017_r2_join_card_asks_for_the_name_then_starts', async () => {
+  await eachLanguage(async (language, text) => {
+    const answers: NonNullable<CoreOptions['answers']> = { quick_drop_pick: () => 6 };
+    const calls = await start(language, {
+      answers,
+      snapshot: { waiting: waiting({ revision: 3, total: 3, cards: [joinCard('join-gif'), card('png')] }) },
+    });
+    const user = userEvent.setup();
+    await user.click(cardButton(language, 'join-gif'));
+    // Nothing starts; a form in the page, not a modal, holds the suggested name.
+    expect(sent(calls, 'quick_drop_pick')).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const form = screen.getByRole('form', { name: actionName(language, 'join-gif') });
+    const field = within(form).getByLabelText(text['quickDrop.nameLabel']) as HTMLInputElement;
+    expect(field.value).toBe('frame01');
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(7);
+    // The form comes right after the cards.
+    expect(form.previousElementSibling!.querySelector('.cards')).toBeTruthy();
+    // Typing replaces the selected name; Enter starts with it.
+    await user.keyboard('slides{Enter}');
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'join-gif', revision: 3, name: 'slides' }]);
+    // The form closes and the new batch takes the focus (R37).
+    expect(screen.queryByRole('form')).toBeNull();
+    send({ batchAdded: batch({ id: 6, action: 'join-gif', slots: [slot({ batch: 6, name: 'frame01.png' })] }) });
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('quick-drop-batch-6')));
+    expect(document.getElementById('quick-drop-batch-title-6')!.textContent).toContain(
+      actionName(language, 'join-gif'),
+    );
+  });
+});
+
+test('s017_r2_main_button_starts_and_keyboard_reaches_everything', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, {
+      snapshot: { waiting: waiting({ revision: 3, total: 3, cards: [joinCard('join-mp4')] }) },
+    });
+    const user = userEvent.setup();
+    await user.click(cardButton(language, 'join-mp4'));
+    await user.tab();
+    expect(nameOf(document.activeElement!)).toBe(text['quickDrop.nameStart']);
+    await user.tab();
+    expect(nameOf(document.activeElement!)).toBe(text['quickDrop.nameCancel']);
+    await user.click(button(text['quickDrop.nameStart']));
+    expect(sent(calls, 'quick_drop_pick')).toEqual([{ action: 'join-mp4', revision: 3, name: 'frame01' }]);
+  });
+});
+
+test('s017_r3_escape_and_cancel_keep_files_and_cards', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, {
+      snapshot: { waiting: waiting({ total: 3, cards: [joinCard('join-webp'), card('png')] }) },
+    });
+    const user = userEvent.setup();
+    await user.click(cardButton(language, 'join-webp'));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(cardItems()).toHaveLength(2);
+    expect(document.activeElement).toBe(cardButton(language, 'join-webp'));
+    await user.click(cardButton(language, 'join-webp'));
+    await user.click(button(text['quickDrop.nameCancel']));
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(document.activeElement).toBe(cardButton(language, 'join-webp'));
+    expect(sent(calls, 'quick_drop_pick')).toEqual([]);
+    expect(sent(calls, 'quick_drop_clear_waiting')).toEqual([]);
+  });
+});
+
+test('s017_r3_form_closes_when_the_waiting_files_change', async () => {
+  await start('en', { snapshot: { waiting: waiting({ revision: 3, total: 3, cards: [joinCard()] }) } });
+  const user = userEvent.setup();
+  await user.click(cardButton('en', 'join-gif'));
+  expect(screen.getByRole('form')).toBeTruthy();
+  send({ waiting: waiting({ revision: 4, total: 4, cards: [joinCard()] }) });
+  expect(screen.queryByRole('form')).toBeNull();
+  // The same revision again does not matter; the focus stayed on the page.
+  await waitFor(() => expect(document.activeElement).toBe(cardButton('en', 'join-gif')));
+});
+
+test('s017_r2_unavailable_join_card_only_says_why', async () => {
+  await eachLanguage(async (language, text) => {
+    const calls = await start(language, {
+      snapshot: { waiting: waiting({ total: 3, cards: [joinCard('join-gif', { unavailable: 'missing' })] }) },
+    });
+    await userEvent.setup().click(cardButton(language, 'join-gif'));
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(sent(calls, 'quick_drop_pick')).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe(
+      fill(language, 'quickDrop.cardUnavailable', { reason: text['unavailable.missing'] }),
+    );
+  });
+});
+
+test('s017_r2_refusal_closes_the_form_and_shows', async () => {
+  await eachLanguage(async (language, text) => {
+    const answers: NonNullable<CoreOptions['answers']> = {
+      quick_drop_pick: () => {
+        throw { code: 'changed' };
+      },
+    };
+    await start(language, { answers, snapshot: { waiting: waiting({ total: 3, cards: [joinCard()] }) } });
+    const user = userEvent.setup();
+    await user.click(cardButton(language, 'join-gif'));
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(text['quickDrop.refusal.changed']);
+    expect(cardItems()).toHaveLength(1);
+  });
 });

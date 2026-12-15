@@ -211,13 +211,22 @@ test('s010_r16_real_app_mp4_and_png_cards_and_results', { timeout: BUILD_MS + 10
     // The app opens on Quick Drop (S010-R1).
     expect(await page.evaluate<boolean>(`!!document.querySelector('[data-drop-area]')`)).toBe(true);
 
-    // An MP4: a card for each of the seven other formats, each for the one
-    // file, so none says how many (R16, R17).
+    // An MP4 with sound: a card for each of the seven other formats and one
+    // for each edit of specs 014 to 016, each for the one file, so none
+    // says how many (R16, R17).
     await addFiles(page, [video]);
-    const videoCards = await waitFor<string[][]>(page, CARDS, (v) => v.length === 7, CARDS_MS);
-    expect(videoCards.sort()).toEqual(
+    const videoCards = await waitFor<string[][]>(page, CARDS, (v) => v.length === 13, CARDS_MS);
+    expect(videoCards.slice(0, 7).sort()).toEqual(
       ['GIF', 'JPG', 'MKV', 'MOV', 'PNG', 'WebM', 'WebP'].map((format) => [`Convert to ${format}`, '']),
     );
+    expect(videoCards.slice(7).map(([name]) => name)).toEqual([
+      'Speed 2x',
+      'Speed 0.5x',
+      'Mute',
+      'Crop to 1:1',
+      'Crop to 9:16',
+      'Crop to 16:9',
+    ]);
     // Picking one starts one batch and empties the waiting files (R19);
     // the result is written next to the source.
     await pickCard(page, 'MOV');
@@ -252,5 +261,66 @@ test('s010_r16_real_app_mp4_and_png_cards_and_results', { timeout: BUILD_MS + 10
     // .part left.
     expect(readdirSync(folder).sort()).toEqual(['clip.mp4', 'still.png', movie, photo].sort());
     for (const name of [movie, photo]) expect(statSync(join(folder, name)).size).toBeGreaterThan(0);
+  });
+});
+
+test('s017_r2_real_app_edits_a_video_and_joins_images', { timeout: BUILD_MS + 2 * DONE_MS }, async (context) => {
+  if (!isWindows) context.skip(WINDOWS_ONLY);
+  const exe = await testBuild();
+  const folder = newFolder('mediapp-actions-');
+  const video = makeVideo(join(folder, 'clip.mp4'), 320, 240, 2);
+  const pictures = ['shot10.png', 'shot2.png'].map((name) => makePicture(join(folder, name)));
+
+  const dataFolder = englishDataFolder();
+  const app = startDrawn(exe, dataFolder, DEBUG_PORT);
+  const page = await devtools(dataFolder);
+  if (!page) {
+    await closeAndWait(app);
+    context.skip(NO_PORT);
+    return;
+  }
+  await withPage(app, page, async () => {
+    // One click for each edit of a video.
+    let done = 0;
+    for (const action of ['speed-2x', 'mute', 'crop-9x16']) {
+      await addFiles(page, [video]);
+      await waitFor<string[][]>(page, CARDS, (v) => v.length === 13, CARDS_MS);
+      await page.evaluate(`document.querySelector('[data-action="${action}"]').click()`);
+      done++;
+      const jobs = await waitFor<JobSeen[]>(
+        page,
+        JOBS,
+        (v) => v.length === done && v.every((job) => ['done', 'failed'].includes(job.state)),
+        DONE_MS,
+      );
+      expect(jobs.map((job) => job.state)).toEqual(Array(done).fill('done'));
+    }
+    // Two images: the card asks for the name, with the first image's
+    // written, and the button starts (S017-R2).
+    await addFiles(page, pictures);
+    await waitFor<string[][]>(page, CARDS, (v) => v.length === 5, CARDS_MS);
+    await page.evaluate(`document.querySelector('[data-action="join-gif"]').click()`);
+    const field = `document.querySelector('#quick-drop-name')?.value ?? null`;
+    expect(await waitFor<string | null>(page, field, (v) => v !== null, 10_000)).toBe('shot2');
+    await page.evaluate(`document.querySelector('#quick-drop-name').form.requestSubmit()`);
+    const jobs = await waitFor<JobSeen[]>(
+      page,
+      JOBS,
+      (v) => v.length === 4 && v.every((job) => ['done', 'failed'].includes(job.state)),
+      DONE_MS,
+    );
+    expect(jobs.filter((job) => job.state !== 'done')).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual(
+      [
+        'clip.mp4',
+        'clip_crop.mp4',
+        'clip_muted.mp4',
+        'clip_speed_2x.mp4',
+        'shot10.png',
+        'shot2.gif',
+        'shot2.png',
+      ].sort(),
+    );
+    expect(codecs(join(folder, 'clip_muted.mp4'))).toEqual(['h264']);
   });
 });

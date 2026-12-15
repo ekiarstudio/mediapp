@@ -9,6 +9,8 @@ use mediapp_engine::workflow::UnavailableCode;
 use mediapp_ffmpeg::{FORMATS, InputKind, MediaInfo, StreamInfo};
 use serde::Serialize;
 
+use super::actions::{ACTIONS, JOINS, SPEEDS_AND_CROPS, joins};
+
 /// What a waiting file is, from its content (S010-R10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -114,13 +116,31 @@ pub fn formats_for(info: &MediaInfo, path: &Path, kind: Kind) -> Vec<&'static st
         .collect()
 }
 
+/// Every action a file read fits: its conversions, then, for a moving
+/// picture that is a video, speed, crop and, with sound, mute (S014-R1,
+/// S015-R1, S016-R1), and for an image the joins (S017-R1). Sound with a
+/// one-picture cover is a video to convert (R10) but not one to edit.
+pub fn actions_for(info: &MediaInfo, path: &Path, kind: Kind) -> Vec<&'static str> {
+    let mut actions = formats_for(info, path, kind);
+    if kind == Kind::Video && pictures(info).any(|stream| stream.several_frames) {
+        actions.extend(SPEEDS_AND_CROPS);
+        if info.streams.iter().any(|stream| stream.kind == "audio") {
+            actions.push("mute");
+        }
+    }
+    if kind == Kind::Image {
+        actions.extend(JOINS);
+    }
+    actions
+}
+
 /// What reading found of one waiting file.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// Usable: its kind and the formats its cards apply to.
+    /// Usable: its kind and the actions whose cards apply to it.
     Usable {
         kind: Kind,
-        formats: Vec<&'static str>,
+        actions: Vec<&'static str>,
     },
     /// The system would not open it, or it was not read in time (R9, R13).
     CannotRead,
@@ -134,18 +154,18 @@ impl Outcome {
         match kind(info) {
             Some(kind) => Outcome::Usable {
                 kind,
-                formats: formats_for(info, path, kind),
+                actions: actions_for(info, path, kind),
             },
             None => Outcome::NotUsable,
         }
     }
 }
 
-/// One "Convert to" card (R16, R20).
+/// One action's card (R16, R20).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Card {
-    pub format: &'static str,
+    pub action: &'static str,
     /// How many usable files it applies to.
     pub applies: usize,
     /// How many waiting files are usable; the card says "n of m" when they
@@ -155,6 +175,9 @@ pub struct Card {
     /// card is shown and not started (R20).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<&'static str>,
+    /// The name proposed for the result of a join (S017-R2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_name: Option<String>,
 }
 
 /// Why no card applies to a waiting file (R18).
@@ -167,7 +190,7 @@ pub enum NoCard {
     NoAction,
 }
 
-/// The cards for the waiting files, in the order of `FORMATS`, and the
+/// The cards for the waiting files, in the order of `ACTIONS`, and the
 /// files no card applies to, by their place in `outcomes`, each with its
 /// reason (R16 to R18, R20).
 pub fn cards(
@@ -178,21 +201,24 @@ pub fn cards(
         .iter()
         .filter(|outcome| matches!(outcome, Outcome::Usable { .. }))
         .count();
-    let cards = FORMATS
+    let cards: Vec<Card> = ACTIONS
         .iter()
         .copied()
-        .filter_map(|format| {
+        .filter_map(|action| {
             let applies = outcomes
                 .iter()
                 .filter(|outcome| {
-                    matches!(outcome, Outcome::Usable { formats, .. } if formats.contains(&format))
+                    matches!(outcome, Outcome::Usable { actions, .. } if actions.contains(&action))
                 })
                 .count();
-            (applies > 0).then(|| Card {
-                format,
+            // One image alone is nothing to join (S017-R1).
+            let least = if joins(action) { 2 } else { 1 };
+            (applies >= least).then(|| Card {
+                action,
                 applies,
                 usable,
                 unavailable: unavailable.map(UnavailableCode::name),
+                suggested_name: None,
             })
         })
         .collect();
@@ -202,8 +228,10 @@ pub fn cards(
         .filter_map(|(at, outcome)| match outcome {
             Outcome::CannotRead => Some((at, NoCard::CannotRead)),
             Outcome::NotUsable => Some((at, NoCard::NotUsable)),
-            Outcome::Usable { formats, .. } if formats.is_empty() => Some((at, NoCard::NoAction)),
-            Outcome::Usable { .. } => None,
+            Outcome::Usable { actions, .. } => {
+                let shown = cards.iter().any(|card| actions.contains(&card.action));
+                (!shown).then_some((at, NoCard::NoAction))
+            }
         })
         .collect();
     (cards, without)
@@ -250,9 +278,14 @@ mod tests {
         Outcome::of(info, Path::new(path))
     }
 
+    /// The formats the file can be converted to.
     fn formats(outcome: &Outcome) -> Vec<&'static str> {
         match outcome {
-            Outcome::Usable { formats, .. } => formats.clone(),
+            Outcome::Usable { actions, .. } => actions
+                .iter()
+                .copied()
+                .filter(|action| FORMATS.contains(action))
+                .collect(),
             other => panic!("not usable: {other:?}"),
         }
     }
@@ -307,6 +340,52 @@ mod tests {
         assert_eq!(formats(&png), ["webp", "jpg"]);
     }
 
+    fn shown(outcomes: &[&Outcome]) -> Vec<(&'static str, usize)> {
+        super::cards(outcomes, None)
+            .0
+            .iter()
+            .filter(|card| !FORMATS.contains(&card.action))
+            .map(|card| (card.action, card.applies))
+            .collect()
+    }
+
+    #[test]
+    fn s014_r1_cards_of_a_video() {
+        let film = usable(&info(MP4, &["V:h264", "a:aac"]), "film.mp4");
+        let silent = usable(&info(MKV, &["V:h264"]), "silent.mkv");
+        assert_eq!(
+            shown(&[&film, &silent]),
+            [
+                ("speed-2x", 2),
+                ("speed-0.5x", 2),
+                ("mute", 1),
+                ("crop-1x1", 2),
+                ("crop-9x16", 2),
+                ("crop-16x9", 2),
+            ]
+        );
+        // Nothing to edit in sound with a cover, an animation or sound.
+        let cover = usable(&info(MP4, &["v:mjpeg", "a:aac"]), "song.mp4");
+        let gif = usable(&info("gif", &["V:gif"]), "loop.gif");
+        let sound = usable(&info("wav", &["a:pcm_s16le"]), "tone.wav");
+        assert_eq!(shown(&[&cover, &gif, &sound]), []);
+    }
+
+    #[test]
+    fn s017_r1_join_cards_need_two_images() {
+        let one = usable(&info("png_pipe", &["v:png"]), "a.png");
+        let film = usable(&info(MP4, &["V:h264"]), "film.mp4");
+        assert!(
+            shown(&[&one, &film])
+                .iter()
+                .all(|(action, _)| !joins(action))
+        );
+        assert_eq!(
+            shown(&[&one, &one]),
+            [("join-gif", 2), ("join-webp", 2), ("join-mp4", 2)]
+        );
+    }
+
     #[test]
     fn s010_r16_one_card_per_format_with_counts() {
         // An image and a video together: every card that fits either, each
@@ -317,7 +396,8 @@ mod tests {
         let (cards, without) = super::cards(&[&video, &image, &sound], None);
         let shown: Vec<(&str, usize, usize)> = cards
             .iter()
-            .map(|card| (card.format, card.applies, card.usable))
+            .filter(|card| FORMATS.contains(&card.action))
+            .map(|card| (card.action, card.applies, card.usable))
             .collect();
         assert_eq!(
             shown,
@@ -336,7 +416,7 @@ mod tests {
         assert!(cards.iter().all(|card| card.unavailable.is_none()));
         // No card for a format no file fits.
         let (cards, _) = super::cards(&[&image], None);
-        let formats: Vec<&str> = cards.iter().map(|card| card.format).collect();
+        let formats: Vec<&str> = cards.iter().map(|card| card.action).collect();
         assert_eq!(formats, ["webp", "jpg"]);
         assert!(
             cards
@@ -366,7 +446,9 @@ mod tests {
         for (container, streams) in shapes {
             let read = info(container, streams);
             for name in ["x.mp4", "x.png", "x.gif", "x", "x.jpeg", "x.webm"] {
-                if let Outcome::Usable { formats, .. } = usable(&read, name) {
+                let outcome = usable(&read, name);
+                if matches!(outcome, Outcome::Usable { .. }) {
+                    let formats = formats(&outcome);
                     let engine_kind = read.kind().expect("usable for spec 005 too");
                     for format in formats {
                         assert!(
@@ -431,7 +513,7 @@ mod tests {
         // formats are given empty, as R17 would leave them.
         let no_action = Outcome::Usable {
             kind: Kind::Image,
-            formats: Vec::new(),
+            actions: Vec::new(),
         };
         let (cards, without) = super::cards(&[&video, &text, &locked, &no_action], None);
         assert_eq!(
@@ -458,12 +540,12 @@ mod tests {
     fn s010_r20_unavailable_engine_card_not_started() {
         let video = usable(&info(MP4, &["V:h264", "a:aac"]), "clip.mp4");
         let (cards, _) = super::cards(&[&video], Some(UnavailableCode::Missing));
-        assert_eq!(cards.len(), 7);
+        assert_eq!(cards.len(), 13);
         assert!(cards.iter().all(|card| card.unavailable == Some("missing")));
         let json = serde_json::to_value(&cards[0]).unwrap();
         assert_eq!(
             json,
-            serde_json::json!({ "format": "webm", "applies": 1, "usable": 1, "unavailable": "missing" })
+            serde_json::json!({ "action": "webm", "applies": 1, "usable": 1, "unavailable": "missing" })
         );
         // Available: no reason is sent.
         let (cards, _) = super::cards(&[&video], None);

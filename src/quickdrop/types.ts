@@ -2,19 +2,50 @@
 // sends it: codes, never English text, so the language of the moment is used
 // when a text is shown (S003-R21).
 
-export const FORMAT_IDS = ['mp4', 'webm', 'mov', 'mkv', 'gif', 'webp', 'png', 'jpg'] as const;
-export type FormatId = (typeof FORMAT_IDS)[number];
+import { translate, type Language, type TextKey } from '../i18n/index.ts';
+
+/** Every action a card can start (specs 011 to 017). */
+export const ACTION_IDS = [
+  'mp4',
+  'webm',
+  'mov',
+  'mkv',
+  'gif',
+  'webp',
+  'png',
+  'jpg',
+  'speed-2x',
+  'speed-0.5x',
+  'mute',
+  'crop-1x1',
+  'crop-9x16',
+  'crop-16x9',
+  'join-gif',
+  'join-webp',
+  'join-mp4',
+] as const;
+export type ActionId = (typeof ACTION_IDS)[number];
+
+/** The name of an action in the language: cards, headings, announcements. */
+export function actionName(language: Language, action: ActionId): string {
+  return translate(language, `action.${action}` as TextKey);
+}
+
+/** A join asks for the name of its result before it starts (S017-R2). */
+export const isJoin = (action: ActionId): boolean => action.startsWith('join-');
 
 export type JobState = 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
 export const ENDED_STATES: readonly JobState[] = ['done', 'failed', 'cancelled'];
 
-/** One "Convert to" card (S010-R16, R20). */
+/** One action card (S010-R16, R20). */
 export type Card = {
-  format: FormatId;
+  action: ActionId;
   applies: number;
   usable: number;
   /** The reason code when the engine that converts is unavailable (R20). */
   unavailable?: string;
+  /** On the join cards: the first image's name without extension (S017-R2). */
+  suggestedName?: string;
 };
 
 export type NoCard = 'cannot-read' | 'not-usable' | 'no-action';
@@ -53,7 +84,7 @@ export type Summary = { batch: number; done: number; failed: number; cancelled: 
 
 export type Batch = {
   id: number;
-  format: FormatId;
+  action: ActionId;
   ended: number;
   total: number;
   slots: Slot[];

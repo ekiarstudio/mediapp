@@ -11,7 +11,7 @@ import {
   type Batch,
   type Card,
   type CancelTarget,
-  type FormatId,
+  type ActionId,
   type Notice,
   type Question,
   type Refusal,
@@ -19,6 +19,8 @@ import {
   type Snapshot,
   type Summary,
   type Waiting,
+  actionName,
+  isJoin,
 } from './types.ts';
 
 /** Failures within this many milliseconds of the first are said together. */
@@ -53,6 +55,8 @@ export class QuickDropState {
   refusal = $state<string | null>(null);
   /** What went wrong when a result was opened or shown, by job (R30). */
   jobErrors = $state<Record<number, 'notFound' | 'openFailed'>>({});
+  /** The join card whose name is being asked (S017-R2); null when no form is open. */
+  naming = $state.raw<Card | null>(null);
   /** The batch the keyboard focus goes to once it is on screen (R37). */
   focusBatch = $state<number | null>(null);
   /**
@@ -68,6 +72,7 @@ export class QuickDropState {
   #failureTimer: ReturnType<typeof setTimeout> | null = null;
   /** Said while a question of the app was open, said again when it closes. */
   #held: string[] = [];
+  #starting = false;
 
   constructor(options: Options) {
     this.#options = options;
@@ -136,7 +141,11 @@ export class QuickDropState {
     const changed = next.revision !== this.waiting.revision;
     this.waiting = next;
     // The files changed, so a refusal about the old ones is no longer true.
-    if (changed) this.refusal = null;
+    if (changed) {
+      this.refusal = null;
+      // The form was about files that are no longer the waiting ones (S017-R3).
+      this.naming = null;
+    }
     // Reading ends: after a notice that said it was reading, or when the
     // first notice already says it is not (a folder that cannot be listed).
     if (next.reading || !(was || changed) || !(next.total > 0 || next.noFileFound)) return;
@@ -172,7 +181,7 @@ export class QuickDropState {
     const language = this.#options.language();
     this.#say(
       fill(language, 'announce.batchEnded', {
-        format: translate(language, `format.${batch.format}`),
+        action: actionName(language, batch.action),
         summary: this.summaryText(summary),
       }),
     );
@@ -236,21 +245,57 @@ export class QuickDropState {
     await this.#call('quick_drop_clear_waiting');
   }
 
-  /** Starts a card's action as one batch (R19); the refusal is kept (R21). */
-  async pick(card: Card): Promise<void> {
+  /**
+   * A card was clicked. A join card opens the question for the name of its
+   * result and starts nothing (S017-R2); any other starts its batch.
+   */
+  async choice(card: Card): Promise<void> {
+    if (card.unavailable) {
+      await this.pick(card);
+    } else if (isJoin(card.action)) {
+      this.refusal = null;
+      this.naming = card;
+    } else {
+      this.naming = null;
+      await this.pick(card);
+    }
+  }
+
+  /** Leaves the name question without starting anything (S017-R3). */
+  cancelNaming(): void {
+    this.naming = null;
+  }
+
+  /**
+   * Starts a card's action as one batch (R19); the refusal is kept (R21).
+   * The name is null except for joins (S017-R2).
+   */
+  async pick(card: Card, name: string | null = null): Promise<void> {
     // An unavailable card only says why (R20).
     if (card.unavailable) {
       this.refusal = card.unavailable;
       return;
     }
+    // Enter twice does not start twice.
+    if (this.#starting) return;
+    this.#starting = true;
     try {
-      const batch = await invoke<number>('quick_drop_pick', { format: card.format, revision: this.waiting.revision });
+      const batch = await invoke<number>('quick_drop_pick', {
+        action: card.action,
+        revision: this.waiting.revision,
+        name,
+      });
+      this.naming = null;
       this.refusal = null;
       this.focusBatch = batch;
     } catch (error) {
       const refusal = error as Partial<Refusal>;
       if (refusal?.text) console.error('The queue refused the action:', refusal.text);
       this.refusal = refusalCode(error);
+      // On a refusal the form closes; the refusal shows as for any card.
+      this.naming = null;
+    } finally {
+      this.#starting = false;
     }
   }
 
@@ -316,8 +361,8 @@ export class QuickDropState {
     }
   }
 
-  /** Format names as cards show them. */
-  formatName(format: FormatId): string {
-    return translate(this.#options.language(), `format.${format}`);
+  /** Action names as cards show them. */
+  actionName(action: ActionId): string {
+    return actionName(this.#options.language(), action);
   }
 }

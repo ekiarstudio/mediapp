@@ -21,59 +21,24 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use mediapp_engine::workflow::{
-    Catalog, Files, Input, Kind, Literal, Output as WorkflowOutput, Setting, Source, Step,
-    StepResult, Workflow, WorkflowError,
-};
+use mediapp_engine::workflow::{Catalog, WorkflowError};
 use mediapp_engine::{
     BatchId, JobId, JobRecord, JobState, Progress, ProgressReport, Queue, Reason, Registry,
     SubmitError, SubmitOptions, Value,
 };
-use mediapp_ffmpeg::{CONVERT, FORMATS};
 use serde::Serialize;
 
+use super::actions::{self, ACTIONS};
 use super::cards::Outcome;
 use super::{CancelTarget, Notice, QuickDrop, Refusal, lossy_path, lossy_path_option};
-
-/// The one-step workflow of a "Convert to" card: one `media.convert` step
-/// with the setting `format`, and one input `source` that takes one file
-/// of kind video, which is how spec 005 describes any media file.
-pub fn convert_workflow(format: &str) -> Workflow {
-    Workflow {
-        name: format!("Convert to {}", format.to_uppercase()),
-        inputs: vec![Input {
-            id: "source".into(),
-            name: "Source".into(),
-            kind: Kind::Video,
-            files: Some(Files::One),
-            default: None,
-        }],
-        steps: vec![Step {
-            id: "convert".into(),
-            capability: CONVERT.into(),
-            inputs: BTreeMap::from([("file".to_owned(), Source::Input("source".into()))]),
-            settings: BTreeMap::from([(
-                "format".to_owned(),
-                Setting::Value(Literal::Text(format.into())),
-            )]),
-        }],
-        results: vec![WorkflowOutput {
-            id: "file".into(),
-            from: StepResult {
-                step: "convert".into(),
-                result: "file".into(),
-            },
-        }],
-    }
-}
 
 /// The code of a refusal of the queue (S003-R5, S010-R21): the engine's
 /// reason code when no engine can run the conversion, else `refused` with
 /// the queue's text.
-fn refusal_of(error: &SubmitError, registry: &Registry) -> Refusal {
+fn refusal_of(error: &SubmitError, registry: &Registry, capability: &str) -> Refusal {
     if let SubmitError::Workflow(WorkflowError::Unavailable { .. }) = error {
         let code = registry
-            .available(CONVERT)
+            .available(capability)
             .err()
             .map_or("other", |unavailable| unavailable.code.name());
         return Refusal {
@@ -154,7 +119,7 @@ impl Slot {
 
 struct Batch {
     id: u64,
-    format: &'static str,
+    action: &'static str,
     queue_batch: Option<BatchId>,
     /// The folder the user gave (R23).
     destination: Option<PathBuf>,
@@ -221,7 +186,7 @@ pub struct SlotView {
 #[serde(rename_all = "camelCase")]
 pub struct BatchView {
     pub id: u64,
-    pub format: &'static str,
+    pub action: &'static str,
     /// How many slots' current jobs have ended, of how many (R27).
     pub ended: usize,
     pub total: usize,
@@ -302,7 +267,7 @@ impl Batches {
     fn batch_view(batch: &Batch) -> BatchView {
         BatchView {
             id: batch.id,
-            format: batch.format,
+            action: batch.action,
             ended: batch.slots.iter().filter(|slot| slot.ended()).count(),
             total: batch.slots.len(),
             slots: (0..batch.slots.len())
@@ -366,7 +331,7 @@ impl Batches {
     /// Adds a batch with one slot per job, in the order of its sources.
     fn add(
         &mut self,
-        format: &'static str,
+        action: &'static str,
         queue_batch: Option<BatchId>,
         jobs: Vec<(PathBuf, JobId)>,
     ) -> u64 {
@@ -391,7 +356,7 @@ impl Batches {
             .collect();
         self.list.push(Batch {
             id,
-            format,
+            action,
             queue_batch,
             destination: None,
             asking: Asking::None,
@@ -703,7 +668,9 @@ impl QuickDrop {
     /// waiting files and the cards, with `reading` while a file is not
     /// read or a take is still being listed, `changed` for cards older than the waiting files, the engine's
     /// code when it is unavailable now (R20), or the queue's refusal (R21).
-    pub fn pick(&self, format: &str, revision: u64) -> Result<u64, Refusal> {
+    /// A join makes one job of all its images, in the order of their names,
+    /// and gives its result the name the user accepted (S017-R2 to R9).
+    pub fn pick(&self, action: &str, revision: u64, name: Option<&str>) -> Result<u64, Refusal> {
         let mut guard = self.state();
         let state = &mut *guard;
         if state.listings > 0 || state.files.iter().any(|file| file.outcome().is_none()) {
@@ -712,35 +679,44 @@ impl QuickDrop {
         if revision != state.revision {
             return Err(Refusal::code("changed"));
         }
-        let Some(format) = FORMATS.iter().copied().find(|known| *known == format) else {
+        let Some(action) = ACTIONS.iter().copied().find(|known| *known == action) else {
             return Err(Refusal::code("changed"));
         };
         let registry = self.queue.registry();
-        if let Err(unavailable) = registry.available(CONVERT) {
+        let capability = actions::capability(action);
+        if let Err(unavailable) = registry.available(capability) {
             return Err(Refusal::code(unavailable.code.name()));
         }
-        let sources: Vec<PathBuf> = state
+        let mut sources: Vec<PathBuf> = state
             .files
             .iter()
             .filter(|file| {
-                matches!(file.outcome(), Some(Outcome::Usable { formats, .. }) if formats.contains(&format))
+                matches!(file.outcome(), Some(Outcome::Usable { actions, .. }) if actions.contains(&action))
             })
             .map(|file| file.path.clone())
             .collect();
-        if sources.is_empty() {
+        let join = actions::joins(action);
+        if sources.len() < if join { 2 } else { 1 } {
             return Err(Refusal::code("changed"));
+        }
+        if join {
+            actions::sort_to_join(&mut sources);
         }
         let submitted = self
             .queue
             .submit_workflow_with(
-                &convert_workflow(format),
+                &actions::workflow(action, name.unwrap_or_default()),
                 BTreeMap::from([("source".to_owned(), Value::Files(sources.clone()))]),
                 SubmitOptions::default(),
             )
-            .map_err(|error| refusal_of(&error, &registry))?;
+            .map_err(|error| refusal_of(&error, &registry, capability))?;
         let jobs: Vec<JobId> = submitted.jobs.clone();
+        if join {
+            // One job, shown as its first image.
+            sources.truncate(1);
+        }
         let id = state.batches.add(
-            format,
+            action,
             submitted.batch,
             sources.into_iter().zip(jobs.clone()).collect(),
         );
@@ -867,7 +843,7 @@ mod tests {
     fn pick(h: &Harness, paths: &[PathBuf], format: &str) -> u64 {
         let waiting = h.take_and_read(paths);
         h.quick_drop
-            .pick(format, waiting.revision)
+            .pick(format, waiting.revision, Some("show"))
             .unwrap_or_else(|refusal| panic!("the pick was refused: {refusal:?}"))
     }
 
@@ -931,10 +907,10 @@ mod tests {
         let card = waiting
             .cards
             .iter()
-            .find(|card| card.format == "webp")
+            .find(|card| card.action == "webp")
             .expect("a WebP card");
         assert_eq!(card.applies, 3);
-        let batch = h.quick_drop.pick("webp", waiting.revision).unwrap();
+        let batch = h.quick_drop.pick("webp", waiting.revision, None).unwrap();
         // The waiting files are empty at once.
         let after = h.quick_drop.snapshot().waiting;
         assert_eq!((after.total, after.cards.len()), (0, 0));
@@ -984,16 +960,16 @@ mod tests {
             (waiting.total == 2).then_some(waiting.revision)
         });
         assert_eq!(
-            h.quick_drop.pick("webp", revision),
+            h.quick_drop.pick("webp", revision, None),
             Err(Refusal::code("reading"))
         );
         let waiting = h.read_all(2);
         assert_eq!(
-            h.quick_drop.pick("webp", waiting.revision - 1),
+            h.quick_drop.pick("webp", waiting.revision - 1, None),
             Err(Refusal::code("changed"))
         );
         assert_eq!(
-            h.quick_drop.pick("bmp", waiting.revision),
+            h.quick_drop.pick("bmp", waiting.revision, None),
             Err(Refusal::code("changed"))
         );
         // Nothing started; the files and the cards stay.
@@ -1013,7 +989,7 @@ mod tests {
         assert!(waiting.cards.iter().all(|card| card.unavailable.is_none()));
         h.convert.set_available(Some(UnavailableCode::Changed));
         assert_eq!(
-            h.quick_drop.pick("webp", waiting.revision),
+            h.quick_drop.pick("webp", waiting.revision, None),
             Err(Refusal::code("changed"))
         );
         // The cards now say why.
@@ -1026,12 +1002,12 @@ mod tests {
         );
         h.convert.set_available(Some(UnavailableCode::Missing));
         assert_eq!(
-            h.quick_drop.pick("webp", waiting.revision),
+            h.quick_drop.pick("webp", waiting.revision, None),
             Err(Refusal::code("missing"))
         );
         assert!(h.queue.jobs().is_empty());
         h.convert.set_available(None);
-        assert!(h.quick_drop.pick("webp", waiting.revision).is_ok());
+        assert!(h.quick_drop.pick("webp", waiting.revision, None).is_ok());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1048,7 +1024,10 @@ mod tests {
         let dir = temp_dir("r21-refused");
         let paths = files(&dir, &["a.mp4", "b.png"]);
         let waiting = h.take_and_read(&paths);
-        let refusal = h.quick_drop.pick("webp", waiting.revision).unwrap_err();
+        let refusal = h
+            .quick_drop
+            .pick("webp", waiting.revision, None)
+            .unwrap_err();
         assert_eq!(refusal.code, "refused");
         assert!(refusal.text.is_some_and(|text| !text.is_empty()));
         let kept = h.quick_drop.snapshot().waiting;
@@ -1107,7 +1086,7 @@ mod tests {
         let other = h
             .queue
             .submit_workflow_with(
-                &convert_workflow("webp"),
+                &actions::workflow("webp", ""),
                 BTreeMap::from([(
                     "source".to_owned(),
                     Value::Files(files(&dir, &["long-0.mp4"])),
@@ -1617,6 +1596,32 @@ mod tests {
         assert_eq!(h.queue.jobs().len(), jobs);
         assert_eq!(h.quick_drop.snapshot().question.unwrap().batch, first);
         assert_eq!(slot_state(&h, second, 0), "failed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn s017_r7_r9_join_is_one_job_named_by_the_user() {
+        let h = harness(config());
+        let dir = temp_dir("s017-join");
+        let paths = files(&dir, &["shot10.png", "clip.mp4", "shot2.png"]);
+        let waiting = h.take_and_read(&paths);
+        let card = waiting
+            .cards
+            .iter()
+            .find(|card| card.action == "join-gif")
+            .expect("a join card");
+        assert_eq!((card.applies, card.usable), (2, 3));
+        assert_eq!(card.suggested_name.as_deref(), Some("shot2"));
+        let batch = h
+            .quick_drop
+            .pick("join-gif", waiting.revision, Some("my show"))
+            .unwrap();
+        let ended = jobs_ended(&h, batch);
+        assert_eq!(ended.total, 1);
+        assert_eq!(ended.slots[0].source, dir.join("shot2.png"));
+        assert_eq!(ended.slots[0].result, Some(dir.join("my show.gif")));
+        let joined = h.queue.jobs()[0].files();
+        assert_eq!(joined, [dir.join("shot2.png"), dir.join("shot10.png")]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

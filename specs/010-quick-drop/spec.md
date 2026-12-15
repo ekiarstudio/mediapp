@@ -100,7 +100,8 @@ explorer.
   for each action that applies to at least one usable waiting file
   (S000-R1); a card that does not apply to every usable file SHALL say how
   many of them it applies to. With this spec the actions are "Convert to
-  <format>", one per format of S005-R5.
+  <format>", one per format of S005-R5; specs 014 to 017 add theirs after
+  them.
 - **S010-R17** A "Convert to <format>" card SHALL NOT apply to a file that
   is already in that format.
 - **S010-R18** THE APP SHALL list the waiting files no card applies to, each
@@ -254,3 +255,4 @@ None.
   (N6). Animated WebP is open until a decoder is researched.
 - 2026-12-14: animated WebP settled: the pinned FFmpeg moves to a release
   that decodes it (D-047, research note 2026-12-14-animated-webp).
+- 2026-12-15: R16 names the specs that add actions (D-048).
