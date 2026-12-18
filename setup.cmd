@@ -52,6 +52,12 @@ echo Installing the npm packages...
 call npm ci
 if errorlevel 1 goto failed
 
+rem The pinned FFmpeg build (spec 005, R2): fetched once, then checked by
+rem SHA-256 on every run, so a later run needs no network.
+echo Fetching and checking FFmpeg...
+call node scripts\ffmpeg.mjs
+if errorlevel 1 goto failed
+
 echo Downloading the Rust crates...
 cargo fetch --locked
 if errorlevel 1 goto failed

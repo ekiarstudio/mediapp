@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use mediapp_workflow::{
     CapabilityDescription, Catalog, Files, Kind, Literal, Number, Port, Setting,
-    SettingDescription, SettingType, Unavailable, WorkflowError, read, write,
+    SettingDescription, SettingType, Unavailable, UnavailableCode, WorkflowError, read, write,
 };
 
 /// The capabilities of these tests, with some reported unavailable.
@@ -23,9 +23,10 @@ impl Catalog for TestCatalog {
 
     fn available(&self, capability: &str) -> Result<(), Unavailable> {
         if self.unavailable.contains(&capability) {
-            Err(Unavailable {
-                reason: "its program is missing".into(),
-            })
+            Err(Unavailable::new(
+                UnavailableCode::Missing,
+                "its program is missing",
+            ))
         } else {
             Ok(())
         }

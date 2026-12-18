@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use mediapp_workflow::{CapabilityDescription, Catalog, Unavailable, Work};
+use mediapp_workflow::{CapabilityDescription, Catalog, Unavailable, UnavailableCode, Work};
 
 use crate::Engine;
 
@@ -71,9 +71,10 @@ impl Catalog for Registry {
     fn available(&self, capability: &str) -> Result<(), Unavailable> {
         match self.capabilities.get(capability) {
             Some(entry) => entry.engine.available(capability),
-            None => Err(Unavailable {
-                reason: "no engine runs it".into(),
-            }),
+            None => Err(Unavailable::new(
+                UnavailableCode::NoEngine,
+                "no engine runs it",
+            )),
         }
     }
 }

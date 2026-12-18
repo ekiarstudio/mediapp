@@ -36,6 +36,13 @@ async function start(options: Parameters<typeof mockCore>[0] = {}) {
   return calls;
 }
 
+/** Renders the app and opens Settings by its entry, as a person does. */
+async function startOnSettings(options: Parameters<typeof mockCore>[0] = {}) {
+  const calls = await start(options);
+  await userEvent.setup().click(document.querySelector('[data-entry="settings"]')!);
+  return calls;
+}
+
 const saved = (calls: Call[]) => calls.filter((c) => c.cmd === 'save_choices').map((c) => c.payload);
 
 test('s002_r1_entries_follow_s000_order', () => {
@@ -70,9 +77,13 @@ test('s002_r2_only_available_entries_show', async () => {
     within(nav)
       .getAllByRole('button')
       .map((b) => b.textContent),
-  ).toEqual(['Settings']);
-  // No group heading without an entry.
-  expect(within(nav).queryAllByRole('heading')).toEqual([]);
+  ).toEqual(['Quick Drop', 'Settings']);
+  // Only the Make group has an entry, so only its heading shows.
+  expect(
+    within(nav)
+      .queryAllByRole('heading')
+      .map((h) => h.textContent),
+  ).toEqual(['Make']);
 });
 
 test('s002_r3_choosing_an_entry_marks_it_and_keeps_focus', async () => {
@@ -102,7 +113,7 @@ test('s002_r4_sidebar_shows_codename_version_and_mark', async () => {
 });
 
 test('s002_r5_three_theme_choices', async () => {
-  await start();
+  await startOnSettings();
   const group = screen.getByRole('group', { name: 'Theme' });
   expect(
     within(group)
@@ -119,7 +130,7 @@ test('s002_r5_three_theme_choices', async () => {
 test('s002_r6_system_follows_colour_scheme', async () => {
   const system = mockSystemMode(false);
   const user = userEvent.setup();
-  await start({ systemMode: 'dark' });
+  await startOnSettings({ systemMode: 'dark' });
   expect(root.dataset.look).toBe('violet-light');
   // The system switches to dark while the app is open.
   system.set(true);
@@ -138,7 +149,7 @@ test('s002_r6_system_follows_colour_scheme', async () => {
 
 test('s002_r7_two_colours_in_both_themes', async () => {
   const user = userEvent.setup();
-  await start({ kept: { theme: 'light' } });
+  await startOnSettings({ kept: { theme: 'light' } });
   const group = screen.getByRole('group', { name: 'Color' });
   expect(
     within(group)
@@ -158,7 +169,7 @@ test('s002_r7_two_colours_in_both_themes', async () => {
 
 test('s002_r8_defaults_are_system_and_violet', async () => {
   mockSystemMode(true);
-  await start({ kept: {} });
+  await startOnSettings({ kept: {} });
   expect((screen.getByRole('radio', { name: 'System' }) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByRole('radio', { name: 'Violet' }) as HTMLInputElement).checked).toBe(true);
   expect(root.dataset.look).toBe('violet-dark');
@@ -166,7 +177,7 @@ test('s002_r8_defaults_are_system_and_violet', async () => {
 
 test('s002_r9_change_applies_keeps_focus_and_saves', async () => {
   const user = userEvent.setup();
-  const calls = await start();
+  const calls = await startOnSettings();
   const orange = screen.getByRole('radio', { name: 'Orange' });
   await user.click(orange);
   expect(root.dataset.look).toBe('orange-light');
@@ -183,7 +194,7 @@ test('s002_r9_change_applies_keeps_focus_and_saves', async () => {
 
 test('s002_r10_title_bar_follows_theme_choice', async () => {
   const user = userEvent.setup();
-  const calls = await start();
+  const calls = await startOnSettings();
   for (const name of ['Dark', 'Light', 'System']) await user.click(screen.getByRole('radio', { name }));
   // The core receives the choice itself, never a resolved mode.
   expect(calls.filter((c) => c.cmd === 'set_title_bar_theme').map((c) => c.payload)).toEqual([
@@ -195,7 +206,7 @@ test('s002_r10_title_bar_follows_theme_choice', async () => {
 
 test('s002_r11_no_untranslated_text_on_screen', async () => {
   const user = userEvent.setup();
-  await start();
+  await startOnSettings();
   // Every visible text comes from the dictionary of the language in effect,
   // except the codename, the version and the two language names.
   const allowed = (dictionary: Record<string, string>) =>
@@ -213,7 +224,7 @@ test('s002_r11_no_untranslated_text_on_screen', async () => {
 
 test('s002_r13_choice_applies_keeps_focus_and_saves', async () => {
   const user = userEvent.setup();
-  const calls = await start();
+  const calls = await startOnSettings();
   const spanish = screen.getByRole('radio', { name: 'Español' });
   await user.click(spanish);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ajustes');
@@ -224,19 +235,19 @@ test('s002_r13_choice_applies_keeps_focus_and_saves', async () => {
   clearMocks();
   document.body.innerHTML = '';
   mockSystemLanguages(['es-ES']);
-  await start({ kept: { language: 'en' } });
+  await startOnSettings({ kept: { language: 'en' } });
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
 });
 
 test('s002_r12_language_follows_system_until_chosen', async () => {
   mockSystemLanguages(['es-MX', 'en']);
-  await start({ kept: {} });
+  await startOnSettings({ kept: {} });
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ajustes');
   expect(root.lang).toBe('es-ES');
 });
 
 test('s002_r15_settings_has_appearance_and_language', async () => {
-  await start();
+  await startOnSettings();
   const page = screen.getByRole('region', { name: 'Settings' });
   expect(
     within(page)
@@ -245,12 +256,6 @@ test('s002_r15_settings_has_appearance_and_language', async () => {
   ).toEqual(['Appearance', 'Language']);
   expect(within(page).getByRole('region', { name: 'Appearance' })).toBeTruthy();
   expect(within(page).getByRole('region', { name: 'Language' })).toBeTruthy();
-});
-
-test('s002_r16_opens_on_settings', async () => {
-  await start();
-  expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
-  expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
 });
 
 test('s002_r17_ready_only_after_first_frame', async () => {
@@ -280,19 +285,19 @@ test('s002_r17_ready_only_after_first_frame', async () => {
   });
   render(App);
   await waitFor(() => expect(calls.map((c) => c.cmd)).toContain('app_ready'));
-  expect(atReady).toEqual({ look: 'orange-dark', lang: 'es-ES', heading: 'Ajustes', frames: 2 });
+  expect(atReady).toEqual({ look: 'orange-dark', lang: 'es-ES', heading: 'Soltar y listo', frames: 2 });
   expect(calls.at(-1)?.cmd).toBe('app_ready');
 });
 
 test('s002_r18_focus_starts_on_current_entry', async () => {
   await start();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Quick Drop' }));
 });
 
 test('s002_r20_failed_save_keeps_choice_for_session', async () => {
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   const user = userEvent.setup();
-  await start({ fail: ['save_choices'] });
+  await startOnSettings({ fail: ['save_choices'] });
   await user.click(screen.getByRole('radio', { name: 'Orange' }));
   expect(root.dataset.look).toBe('orange-light');
   expect((screen.getByRole('radio', { name: 'Orange' }) as HTMLInputElement).checked).toBe(true);
@@ -308,7 +313,7 @@ test('s002_r20_failed_save_keeps_choice_for_session', async () => {
 
 test('s002_r19_unreadable_choices_start_with_defaults', async () => {
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const calls = await start({ fail: ['shell_state'] });
+  const calls = await startOnSettings({ fail: ['shell_state'] });
   expect(root.dataset.look).toBe('violet-light');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
   expect(calls.map((c) => c.cmd)).toContain('app_ready');
@@ -317,7 +322,7 @@ test('s002_r19_unreadable_choices_start_with_defaults', async () => {
 
 test('s002_r27_tab_order_follows_layout', async () => {
   const user = userEvent.setup();
-  await start();
+  await startOnSettings();
   // Focus starts on the sidebar entry; Tab then reaches each group of
   // Settings in layout order, one stop per radio group.
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
@@ -339,6 +344,10 @@ test('s002_r27_tab_order_follows_layout', async () => {
 test('s002_r29_controls_have_names_and_states', async () => {
   const user = userEvent.setup();
   await start();
+  // Quick Drop is the current entry at start; opening Settings moves the mark.
+  expect(screen.getByRole('button', { name: 'Quick Drop' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Settings' }));
   for (const name of ['System', 'Light', 'Dark', 'Violet', 'Orange', 'Español', 'English']) {
     expect(screen.getByRole('radio', { name })).toBeTruthy();
   }
@@ -357,7 +366,7 @@ test('s002_r29_controls_have_names_and_states', async () => {
 
 test('s002_r29_page_language_follows_choice', async () => {
   const user = userEvent.setup();
-  await start();
+  await startOnSettings();
   expect(root.lang).toBe('en-US');
   await user.click(screen.getByRole('radio', { name: 'Español' }));
   expect(root.lang).toBe('es-ES');
@@ -382,7 +391,7 @@ test('s002_n2_look_and_language_change_is_quick', async () => {
   // A rough check in jsdom (plan 002, N2): from the click to the page root
   // carrying the new look or language, in one step. The real limit is
   // measured on the reference machine.
-  await start();
+  await startOnSettings();
   const timed = (value: string, done: () => boolean) => {
     const input = document.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
     const started = performance.now();

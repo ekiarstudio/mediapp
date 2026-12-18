@@ -299,6 +299,68 @@ The owners approved `specs/003-workflow-engine/plan.md` after two reviews
 by different models (Claude Fable 5.2 and Claude Sonnet 5.5) and the changes
 those reviews brought, including the spec amendment of D-042.
 
+### D-044 · Specs 004 and 005: owners' choices and approval in advance (2026-12-14)
+
+To finish phase 0 quickly, the owners chose in chat:
+- FFmpeg ships as a GPL build that includes x264 and x265 (answers the
+  research note's first question; D-007 expected it).
+- The build is a pinned third-party build (BtbN FFmpeg-Builds), fetched by
+  the setup and checked by SHA-256, with the address of its exact source
+  recorded. The studio's own mirror comes before the first public release.
+- A name clash gives `name (2).ext`, as the Windows Explorer does.
+- Specs 004 and 005 and their plans are approved in advance, after one
+  review by a different model whose proposed answers are taken unless they
+  contradict an owner's decision; open doubts are still asked in chat.
+
+### D-045 · H.264 and HEVC patents: ship as decided, trim what is unused (2026-12-14)
+
+After the research note `docs/research/2026-12-14-codec-patents.md` (no
+free-software exemption in the patent pools; no lawsuit found against
+comparable free projects; HEVC patents still enforced in the EU), the
+owners chose to keep the GPL build with x264 and x265 (D-044) and accept the
+patent risk as a known risk, with these limits:
+- The app names the encoder for every output format, so encoders no spec
+  needs (kvazaar, vvenc, OpenH264 and the like) are never used.
+- The studio's own build, before the first public release, leaves out the
+  codecs no spec needs, and the risk is looked at again then, with the
+  distribution countries and stores known.
+This is a product decision, not legal advice.
+
+### D-046 · Spec 010 approved (2026-12-14)
+
+The owners approved spec 010 (Quick Drop) after one review, with these
+choices: drop on the whole screen, and a drag anywhere in the window brings
+Quick Drop; action cards, with "Convert to" as the first action; a card for
+every action that fits at least one file, saying how many; drops add to the
+waiting files; no card for a file's own format; folders taken to their
+first level; a destination asked once per batch and used only for the jobs
+that could not write; results kept until the app ends. The amendments it
+makes to S002-R2, R3 and R16 and to S005-R4 are written into those specs
+with the implementation, when their tests change.
+
+### D-047 · Plan 010 approved; FFmpeg moves to 9.1 (2026-12-14)
+
+The owners approved plan 010, after one review, and chose:
+- The pinned FFmpeg moves from n8.1.4 to BtbN's n9.1 GPL build, the
+  first line that decodes animated WebP (research note
+  `docs/research/2026-12-14-animated-webp.md`), as the first task of spec
+  010. The S005 tests must pass on it; D-044 and D-045 still apply.
+- Two additions to approved specs, changing nothing existing: S003-R28
+  lets an engine read a file outside the queue, writing nothing; S005-R3
+  gives the reason a capability is unavailable as a code as well as a
+  text. Both are written into those specs with the implementation.
+
+### D-048 · Specs 011 to 017 approved in advance (2026-12-15)
+
+The owners asked for the actions of Quick Drop (specs 011 to 017) in one
+batch and approved their specs and shared plan in advance, after one review
+by another model, as in D-044. They review everything before it is merged.
+They chose:
+- Speed cards 2x and 0.5x, keeping the pitch; crop cards 1:1, 9:16 and 16:9,
+  centred. Other speeds and the free crop come with Tools (S018).
+- Joining images asks only for the name, with one proposed; an exception to
+  S000-R2 that follows S000's naming table.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)

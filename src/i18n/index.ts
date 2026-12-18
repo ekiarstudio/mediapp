@@ -26,11 +26,36 @@ export function translate(language: Language, key: TextKey): string {
   return texts[language][key];
 }
 
-/** A text with each {name} replaced by its value. */
+/** A number written the way the language does (S002-R11): grouping and all. */
+export function formatNumber(language: Language, value: number): string {
+  return new Intl.NumberFormat(LANGUAGE_TAGS[language]).format(value);
+}
+
+/** A share from 0 to 1 as a whole percentage in the language's own form. */
+export function formatPercent(language: Language, share: number): string {
+  return new Intl.NumberFormat(LANGUAGE_TAGS[language], { style: 'percent', maximumFractionDigits: 0 }).format(share);
+}
+
+/** A text with each {name} replaced by its value; numbers are formatted. */
 export function fill(language: Language, key: TextKey, values: Record<string, string | number>): string {
-  return translate(language, key).replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in values ? String(values[name]) : whole,
-  );
+  return translate(language, key).replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in values)) return whole;
+    const value = values[name];
+    return typeof value === 'number' ? formatNumber(language, value) : value;
+  });
+}
+
+/** The keys that have a form for one and a form for several: key.one, key.other. */
+export type PluralBase = 'quickDrop.reading' | 'quickDrop.filesRead' | 'quickDrop.actionsCount';
+
+/** The text for this many, in its one or other form. */
+export function plural(
+  language: Language,
+  base: PluralBase,
+  count: number,
+  values: Record<string, string | number> = {},
+): string {
+  return fill(language, `${base}.${count === 1 ? 'one' : 'other'}`, { ...values, count });
 }
 
 /**

@@ -19,8 +19,8 @@ the queue from a test.
 | S001 | App skeleton and project checks (build, automatic checks, spec-and-test check, licence inventory, reference machine) | Implemented |
 | S002 | Design system and app shell (tokens, light and dark, sidebar, Spanish and English) | In progress |
 | S003 | Workflow engine and job queue (graph format, progress, cancel, limits) | In progress |
-| S004 | Output naming and safe writing | Not started |
-| S005 | FFmpeg engine (sidecar, probing, progress) | Not started |
+| S004 | Output naming and safe writing | In progress |
+| S005 | FFmpeg engine (sidecar, probing, progress) | In progress |
 
 ## Phase 1 · Quick Drop (first public release)
 
@@ -29,14 +29,14 @@ Windows install with no settings touched, from the main window and from the pad.
 
 | ID | Spec | Status |
 |---|---|---|
-| S010 | Quick Drop: drop, action picker, results | Not started |
-| S011 | Convert image | Not started |
-| S012 | Convert video | Not started |
-| S013 | Video to GIF or animated WebP | Not started |
-| S014 | Change video speed | Not started |
-| S015 | Mute video | Not started |
-| S016 | Crop video (presets and free) | Not started |
-| S017 | Images to animation or video | Not started |
+| S010 | Quick Drop: drop, action picker, results | In progress |
+| S011 | Convert image | In progress |
+| S012 | Convert video | In progress |
+| S013 | Video to GIF or animated WebP | In progress |
+| S014 | Change video speed | In progress |
+| S015 | Mute video | In progress |
+| S016 | Crop video (presets and free) | In progress |
+| S017 | Images to animation or video | In progress |
 | S018 | Tools with steps; save as recipe; pin | Not started |
 | S019 | The pad | Not started |
 | S020 | Search or run | Not started |

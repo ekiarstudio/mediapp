@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use mediapp_workflow::{Work, Workflow, read};
 
+use crate::output;
 use crate::scheduler::{Message, NewJob, Scheduler};
 use crate::submit::prepare;
 use crate::{Engine, Log, Progress, Reason, Registry, SubmitError, Value};
@@ -150,6 +151,11 @@ pub struct JobRecord {
     /// The job's own copy of the workflow and the values given (S003-R8).
     pub workflow: Arc<Workflow>,
     pub values: Arc<BTreeMap<String, Value>>,
+    /// The file that names the job's outputs (S004-R2).
+    pub source: Option<PathBuf>,
+    /// The folder the job's outputs go to instead of the source's folder
+    /// (S004-R6).
+    pub destination: Option<PathBuf>,
     /// The final results of a done job (S003-R15).
     pub results: BTreeMap<String, Value>,
     pub failure: Option<Failure>,
@@ -174,6 +180,14 @@ impl JobRecord {
         self.ended_at
             .map(|end| end.duration_since(self.started_at.unwrap_or(self.added_at)))
     }
+}
+
+/// What a submission may ask for besides the workflow and its values.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SubmitOptions {
+    /// One folder for the outputs of every job of the submission, used
+    /// instead of each source's folder (S004-R6).
+    pub destination: Option<PathBuf>,
 }
 
 /// The jobs one submission made.
@@ -318,8 +332,19 @@ impl Queue {
         workflow: &str,
         values: BTreeMap<String, Value>,
     ) -> Result<Submitted, SubmitError> {
+        self.submit_with(workflow, values, SubmitOptions::default())
+    }
+
+    /// Like [`Queue::submit`], with a destination folder for the batch
+    /// (S004-R6).
+    pub fn submit_with(
+        &self,
+        workflow: &str,
+        values: BTreeMap<String, Value>,
+        options: SubmitOptions,
+    ) -> Result<Submitted, SubmitError> {
         let workflow = read(workflow)?;
-        self.submit_workflow(&workflow, values)
+        self.submit_workflow_with(&workflow, values, options)
     }
 
     /// Checks a workflow and the values given for its inputs, then adds one
@@ -330,16 +355,30 @@ impl Queue {
         workflow: &Workflow,
         values: BTreeMap<String, Value>,
     ) -> Result<Submitted, SubmitError> {
+        self.submit_workflow_with(workflow, values, SubmitOptions::default())
+    }
+
+    /// Like [`Queue::submit_workflow`], with a destination folder for the
+    /// batch (S004-R6).
+    pub fn submit_workflow_with(
+        &self,
+        workflow: &Workflow,
+        values: BTreeMap<String, Value>,
+        options: SubmitOptions,
+    ) -> Result<Submitted, SubmitError> {
         let registry = self.registry();
+        let destination = options.destination.as_deref().map(output::absolute);
         let (plan, jobs) = prepare(workflow, &values, &registry)?;
         let workflow = Arc::new(workflow.clone());
         let plan = Arc::new(plan);
         let batch = jobs.len() > 1;
         let jobs = jobs
             .into_iter()
-            .map(|values| NewJob {
+            .map(|job| NewJob {
                 workflow: Arc::clone(&workflow),
-                values: Arc::new(values),
+                values: Arc::new(job.values),
+                source: job.source,
+                destination: destination.clone(),
                 plan: Arc::clone(&plan),
                 registry: Arc::clone(&registry),
             })
@@ -367,7 +406,23 @@ impl Queue {
     /// Adds a failed or cancelled job again, as a new job at the end of the
     /// queue, run with the engines set now (S003-R20).
     pub fn retry(&self, job: JobId) -> Result<JobId, RetryError> {
-        self.ask(|reply| Message::Retry { job, reply })
+        self.retry_with(job, None)
+    }
+
+    /// Like [`Queue::retry`], with a destination folder in place of the
+    /// job's own, for a job that failed because its folder could not be
+    /// written (S004-R7).
+    pub fn retry_with(
+        &self,
+        job: JobId,
+        destination: Option<PathBuf>,
+    ) -> Result<JobId, RetryError> {
+        let destination = destination.as_deref().map(output::absolute);
+        self.ask(|reply| Message::Retry {
+            job,
+            destination,
+            reply,
+        })
     }
 
     /// Every job of the session, oldest first (S003-R17).

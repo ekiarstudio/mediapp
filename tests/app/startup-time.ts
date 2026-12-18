@@ -8,11 +8,11 @@
 // The summary is printed, and added to the job summary when
 // GITHUB_STEP_SUMMARY names a file.
 
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isMain } from '../../scripts/is-main.mjs';
-import { isWindows, measureStartup, releaseExe, workspaceVersion } from './windows.ts';
+import { isWindows, measureStartup, releaseExe, workspaceVersion, removeFolder } from './windows.ts';
 
 export const RUNS = 5;
 export const LIMIT_MS = 60_000;
@@ -63,7 +63,7 @@ async function main() {
       console.log(`Start ${run}: ${(elapsed / 1000).toFixed(2)} s`);
     }
   } finally {
-    rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    removeFolder(dataFolder);
   }
   const text = summaryText(times);
   console.log(`\n${text}`);

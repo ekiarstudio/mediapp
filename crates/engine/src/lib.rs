@@ -10,6 +10,7 @@
 mod child;
 mod contract;
 mod log;
+mod output;
 mod queue;
 mod registry;
 mod scheduler;
@@ -17,15 +18,17 @@ mod submit;
 #[cfg(feature = "test-steps")]
 pub mod test_steps;
 
-pub use child::{ChildProgram, KILL_AFTER, end_all_programs};
+pub use child::{ChildProgram, KILL_AFTER, RawEnd, end_all_programs};
 pub use contract::{
-    Engine, Outputs, Progress, Reason, ReserveError, StepContext, StepError, StepRun, Value,
+    Engine, Outputs, Progress, Reason, ReserveError, StepContext, StepError, StepRun, Stop, Value,
 };
 pub use log::{CUT, LOG_FILE, LOG_LIMIT, Log, OLD_LOG_FILE, SECRET, TEXT_LIMIT};
 pub use mediapp_workflow as workflow;
+pub use output::{MAX_NUMBER, Output, OutputRequest, PART, SCRATCH, Scratch, clean_name};
 pub use queue::{
     BatchId, BatchRecord, BatchSummary, Config, Event, Failure, JobId, JobRecord, JobState, Limits,
-    ProgressReport, Queue, RetryError, StepProgress, StepRecord, Submitted, limits_for,
+    ProgressReport, Queue, RetryError, StepProgress, StepRecord, SubmitOptions, Submitted,
+    limits_for,
 };
 pub use registry::Registry;
 pub use submit::SubmitError;

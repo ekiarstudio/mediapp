@@ -198,7 +198,10 @@ can be cancelled and announces the files it creates (R28).
 - **S003-R28** Every engine SHALL give the queue: the capabilities it runs,
   the kind of work of each step (R10), its progress or "working" (R14),
   stopping when asked (R18), and each file it is about to create, before
-  creating it, so that the app can remove it (R18, R21, R24).
+  creating it, so that the app can remove it (R18, R21, R24). An engine can
+  also be run by the app outside the queue, for reading that writes
+  nothing (S010-R11); it then gets a context that refuses every file it
+  would create, and stops when asked within the time of R18.
 - **S003-R29** WHEN the app ends for any reason, including a crash or being
   ended from outside, no engine program it started SHALL keep running.
 - **S003-R30** THE APP as shipped SHALL know none of the steps that exist
@@ -361,3 +364,5 @@ None.
   proposed answers: a left-out setting takes its capability's default (R1);
   which input makes a batch when a workflow has several (R9); fallbacks for
   macOS and Linux (N2) (D-042).
+- 2026-12-14: R28 lets the app run an engine outside the queue for reading,
+  for spec 010 (additive).

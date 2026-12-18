@@ -62,6 +62,13 @@
         "licence": "MPL-2.0",
         "reason": "Pulled in by Tauri; approved with the plan for spec 001 (D-028, D-035)."
       }
+    ],
+    "binaries": [
+      {
+        "name": "ffmpeg",
+        "licence": "GPL-3.0-or-later",
+        "reason": "The bundled FFmpeg is a GPL build with x264 and x265, chosen by the owners for spec 005 (D-028, D-036, D-044)."
+      }
     ]
   },
   "clarifications": {

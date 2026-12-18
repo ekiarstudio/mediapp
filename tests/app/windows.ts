@@ -4,7 +4,7 @@
 // encoded command so that the script policy does not apply.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
@@ -25,6 +25,22 @@ export const targetDir: string = (() => {
 export const releaseExe = join(targetDir, 'release', 'mediapp.exe');
 export const debugExe = join(targetDir, 'debug', 'mediapp.exe');
 export const isWindows = process.platform === 'win32';
+
+/** Removes a folder and all it holds, trying for up to 15 seconds: Windows
+ * keeps files of a program that has just ended in use for a moment. The
+ * retries of rmSync itself do not cover a refusal of the folder. */
+export function removeFolder(folder: string): void {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
 
 // The version in the root Cargo.toml, the project's single version source.
 export function workspaceVersion(): string {
@@ -191,9 +207,65 @@ export function windowPlace(pid: number): WindowPlaceSeen | null {
   };
 }
 
-/** Moves and resizes the visible window, in real pixels, as a person would. */
-/** The main screen's usable area, in real pixels. */
-export function workArea(): { left: number; top: number; width: number; height: number } {
+type Area = { left: number; top: number; width: number; height: number };
+
+// The screen the tests open their windows on: the usable area of a screen
+// that is not the main one, so that a person working on the main screen is
+// never interrupted. Null when there is only one screen (CI runners), or
+// when MEDIAPP_TEST_SCREEN=main asks for the main screen.
+export const testScreen: Area | null = (() => {
+  if (!isWindows || process.env.MEDIAPP_TEST_SCREEN === 'main') return null;
+  const lines = powershell(
+    `${WINDOWS_TYPE}\n[MediappTestWindows]::WorkArea() | Out-Null\nAdd-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | ForEach-Object { $a = $_.WorkingArea; '{0},{1},{2},{3}' -f $a.Left, $a.Top, $a.Width, $a.Height }`,
+    60_000,
+  )
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean);
+  if (lines.length === 0) return null;
+  const [left, top, width, height] = lines[0].split(',').map(Number);
+  return { left, top, width, height };
+})();
+
+// The window place an app started by a test opens at, inside the test
+// screen: the app reads it from its settings and places its hidden window
+// there before showing it, so no window ever appears on the main screen.
+function testPlace(screen: Area) {
+  return {
+    x: screen.left + 40,
+    y: screen.top + 30,
+    width: Math.min(1100, screen.width - 100),
+    height: Math.min(760, screen.height - 80),
+    maximized: false,
+  };
+}
+
+// Adds the test screen's place to the settings in the folder, unless they
+// already keep a window place. A damaged file is left as it is (the app
+// then opens on the main screen, so a test that needs one skips itself
+// while a test screen is in use).
+function placeOnTestScreen(folder: string) {
+  if (!testScreen) return;
+  const file = join(folder, 'settings.json');
+  let settings: Record<string, unknown> = {};
+  if (existsSync(file)) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      settings = parsed;
+    } catch {
+      return;
+    }
+  }
+  if (settings.window) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(file, JSON.stringify({ ...settings, window: testPlace(testScreen) }));
+}
+
+/** The usable area of the screen the tests use, in real pixels: the test
+ * screen if there is one, otherwise the main screen. */
+export function workArea(): Area {
+  if (testScreen) return testScreen;
   const [left, top, right, bottom] = powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::WorkArea()`, 60_000)
     .trim()
     .split(',')
@@ -201,6 +273,7 @@ export function workArea(): { left: number; top: number; width: number; height: 
   return { left, top, width: right - left, height: bottom - top };
 }
 
+/** Moves and resizes the visible window, in real pixels, as a person would. */
 export function moveWindow(pid: number, x: number, y: number, width: number, height: number): void {
   powershell(`${WINDOWS_TYPE}\n[MediappTestWindows]::Move(${pid}, ${x}, ${y}, ${width}, ${height})`, 60_000);
 }
@@ -317,6 +390,7 @@ export function startWithOwnData(
   options: { cwd?: string; shell?: boolean; dataFolder?: string; env?: Record<string, string> } = {},
 ): StartedApp {
   const dataFolder = options.dataFolder ?? mkdtempSync(join(tmpdir(), 'mediapp-webview-'));
+  placeOnTestScreen(options.env?.MEDIAPP_CONFIG_DIR ?? settingsFolder(dataFolder));
   const child = spawn(command, args, {
     cwd: options.cwd ?? root,
     shell: options.shell ?? false,
@@ -343,7 +417,7 @@ export function startWithOwnData(
         const usesFolder = (process: ProcessInfo) => process.commandLine.includes(dataFolder);
         for (const process of listProcesses().filter(usesFolder)) killTree(process.pid);
       } finally {
-        if (!options.dataFolder) rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+        if (!options.dataFolder) removeFolder(dataFolder);
       }
     },
   };

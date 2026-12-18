@@ -45,7 +45,8 @@ function runSetup(folder: string) {
   });
 }
 
-test('s001_r6_setup_without_node_names_node', (context) => {
+// It starts the Command Prompt about ten times, slow on a busy computer.
+test('s001_r6_setup_without_node_names_node', { timeout: 30_000 }, (context) => {
   if (process.platform !== 'win32') context.skip('setup.cmd runs on Windows only');
   const folder = mkdtempSync(join(tmpdir(), 'mediapp-setup-'));
   try {

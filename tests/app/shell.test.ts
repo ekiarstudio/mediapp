@@ -3,13 +3,30 @@
 // reads or changes the owner's own choices.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import {
-  closeWindows,
-  exitWithin,
+  CARDS,
+  DEBUG_PORT,
+  EXIT_MS,
+  LAYOUT_PROBLEMS,
+  NO_PORT,
+  TITLE_MS,
+  WINDOWS_ONLY,
+  cancelEverything,
+  closeAndWait,
+  devtools,
+  settled,
+  showCardsAndBatch,
+  startDrawn as startExeDrawn,
+  title,
+  withPage,
+  type Page,
+} from './page.ts';
+import { BUILD_MS, makePicture, makeVideo, testBuild } from './test-build.ts';
+import {
   isWindows,
   moveWindow,
   releaseExe,
@@ -20,23 +37,21 @@ import {
   startWithOwnData,
   titlesUntil,
   waitForTitle,
-  waitUntilGone,
   windowPlace,
+  testScreen,
   workArea,
-  workspaceVersion,
   type StartedApp,
+  removeFolder,
 } from './windows.ts';
 
-const WINDOWS_ONLY = 'real-app tests run on Windows only';
-const TITLE_MS = 60_000;
-const EXIT_MS = 15_000;
+const ON_MAIN_SCREEN = 'it would open a window on the main screen; it runs on CI, where there is one screen';
 const noReadyDir = join(targetDir, 'no-ready');
-const title = () => `Mediapp ${workspaceVersion()}`;
+// Reading waits for the FFmpeg check (S010-R14), which takes a few seconds.
+const CARDS_MS = 60_000;
 
 const folders: string[] = [];
 afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  for (const folder of folders.splice(0)) removeFolder(folder);
 });
 
 function newDataFolder(settings?: string): string {
@@ -55,21 +70,21 @@ function requireExe(exe = releaseExe) {
 
 /** Starts the release app with a data folder and waits for its drawn window. */
 function startDrawn(dataFolder: string, env: Record<string, string> = {}): StartedApp {
-  const app = startWithOwnData(releaseExe, [], { dataFolder, env });
-  const seen = waitForTitle(app.child.pid!, title(), TITLE_MS);
-  if (!seen.matched) {
-    app.cleanUp();
-    throw new Error(`The window did not appear: ${JSON.stringify(seen)}`);
-  }
-  return app;
+  return startExeDrawn(releaseExe, dataFolder, env);
 }
 
-/** Closes the app as a person does and waits until nothing of it is left. */
-async function closeAndWait(app: StartedApp) {
-  expect(closeWindows(app.child.pid!)).toBe(1);
-  expect(await exitWithin(app, EXIT_MS)).toBe(0);
-  await waitUntilGone((process) => process.commandLine.includes(app.dataFolder), EXIT_MS);
-  app.cleanUp();
+// Quick Drop with cards and a batch (S010-N5) needs files, and the release
+// takes files only from a drop or the system's file dialog, which a test
+// cannot fill (S010 T1 (b)). So the two tests below run the test build, the
+// release with the test-only command that adds files (test-build.ts); the
+// interface it embeds is the release's own. The media: a 20-second 720p
+// video, whose WebM job runs through the checks, and a PNG.
+function newMedia() {
+  const folder = newDataFolder();
+  return {
+    video: makeVideo(join(folder, 'clip.mp4'), 1280, 720, 20),
+    picture: makePicture(join(folder, 'still.png')),
+  };
 }
 
 test('s002_r17_window_hidden_until_drawn', { timeout: TITLE_MS + 60_000 }, async (context) => {
@@ -89,6 +104,9 @@ test('s002_r17_window_hidden_until_drawn', { timeout: TITLE_MS + 60_000 }, async
 
 test('s002_r19_damaged_file_still_starts', { timeout: TITLE_MS + 60_000 }, async (context) => {
   if (!isWindows) context.skip(WINDOWS_ONLY);
+  // A damaged file keeps no window place, so the app opens on the main
+  // screen; with a test screen in use this runs on CI only.
+  if (testScreen) context.skip(ON_MAIN_SCREEN);
   requireExe();
   const app = startDrawn(newDataFolder('{ this is not json'));
   await closeAndWait(app);
@@ -172,144 +190,19 @@ test('s002_r17_window_shown_when_ready_never_comes', { timeout: 10 * 60_000 }, a
   }
 });
 
-// The browser's debugging protocol, through Node's own WebSocket, for the
-// checks that need the page's layout. Nothing in the shipped app changes:
-// the port is opened by a WebView2 setting given to this start only.
-// On a CI runner the WebView2 may never open the port; there the test skips
-// itself, naming why, and the studio machine's run is the evidence.
-const NO_PORT = 'the WebView2 on this CI runner opened no debugging port';
-async function devtools(dataFolder: string) {
-  const portFile = join(dataFolder, 'EBWebView', 'DevToolsActivePort');
-  for (let i = 0; i < 300 && !existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 200));
-  if (!existsSync(portFile) && process.env.CI) return null;
-  const port = readFileSync(portFile, 'utf8').split('\n')[0].trim();
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
-    type: string;
-    webSocketDebuggerUrl: string;
-  }[];
-  const socket = new WebSocket(targets.find((t) => t.type === 'page')!.webSocketDebuggerUrl);
-  await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
-  let id = 0;
-  return {
-    async evaluate<T>(expression: string): Promise<T> {
-      const ask = ++id;
-      const answer = new Promise<{ result: { result: { value: T } } }>((resolve) => {
-        const listen = (event: MessageEvent) => {
-          const message = JSON.parse(String(event.data));
-          if (message.id === ask) {
-            socket.removeEventListener('message', listen);
-            resolve(message);
-          }
-        };
-        socket.addEventListener('message', listen);
-      });
-      socket.send(
-        JSON.stringify({
-          id: ask,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true },
-        }),
-      );
-      return (await answer).result.result.value;
-    },
-    async send(method: string, params: object): Promise<void> {
-      const ask = ++id;
-      const answer = new Promise<void>((resolve) => {
-        const listen = (event: MessageEvent) => {
-          if (JSON.parse(String(event.data)).id === ask) {
-            socket.removeEventListener('message', listen);
-            resolve();
-          }
-        };
-        socket.addEventListener('message', listen);
-      });
-      socket.send(JSON.stringify({ id: ask, method, params }));
-      await answer;
-    },
-    close: () => socket.close(),
-  };
-}
-
-// Evaluates an expression in the page every 100 ms, after a frame, until
-// its value passes the check or 5 seconds go by; returns the last value, so
-// the caller's assertion shows what was there when time ran out. The layout
-// is judged once it has settled, not in a frame of a resize or reflow.
-async function settled<T>(
-  page: Awaited<ReturnType<typeof devtools>>,
-  expression: string,
-  ok: (value: T) => boolean,
-): Promise<T> {
-  const started = performance.now();
-  for (;;) {
-    await page.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-    const value = await page.evaluate<T>(expression);
-    if (ok(value) || performance.now() - started > 5_000) return value;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
-
-// Runs in the page. Problems: content cut by its own box; a control,
-// heading or text sticking out of the box that holds it (its card, the
-// sidebar, the content area, the window); anything needing sideways
-// scrolling; two controls overlapping.
-const LAYOUT_PROBLEMS = `(() => {
-  const problems = [];
-  const label = (element) => (element.className + ' ' + element.textContent.trim().slice(0, 24)).trim();
-  for (const element of document.querySelectorAll('body *')) {
-    const style = getComputedStyle(element);
-    const clips = /hidden|clip/.test(style.overflowX + style.overflowY) && !element.classList.contains('visually-hidden');
-    if (clips && (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1)) {
-      problems.push('cut: ' + label(element));
-    }
-    if (/auto|scroll/.test(style.overflowX) && element.scrollWidth > element.clientWidth + 1) {
-      problems.push('sideways scrolling: ' + label(element));
-    }
-  }
-  const root = document.documentElement;
-  if (root.scrollWidth > root.clientWidth + 1) problems.push('page wider than window');
-  const window_ = { left: 0, top: 0, right: root.clientWidth, bottom: Infinity };
-  const inside = (r, box) => r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
-  const controls = [...document.querySelectorAll('button, label.option, h1, h2, legend:not(.visually-hidden), .name, .option > span')];
-  for (const control of controls) {
-    const holder = control.parentElement.closest('.card, .sidebar, .content');
-    const box = holder ? holder.getBoundingClientRect() : window_;
-    const rects = [control.getBoundingClientRect()];
-    // The text itself, which can stick out of a box that does not grow.
-    const range = document.createRange();
-    range.selectNodeContents(control);
-    rects.push(...range.getClientRects());
-    for (const r of rects) {
-      if (r.width > 0 && (!inside(r, box) || r.right > window_.right + 1)) {
-        problems.push('outside ' + (holder ? holder.className.split(' ')[0] : 'window') + ': ' + label(control));
-        break;
-      }
-    }
-  }
-  const boxes = [...document.querySelectorAll('button, label.option, h1, h2, legend:not(.visually-hidden), .name')];
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i], b = boxes[j];
-      if (a.contains(b) || b.contains(a)) continue;
-      const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
-      const overlap = Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1;
-      if (overlap) problems.push('overlap: ' + label(a) + ' / ' + label(b));
-    }
-  }
-  return [...new Set(problems)];
-})()`;
-
-test('s002_r30_spanish_at_200_percent_fits', { timeout: TITLE_MS + 120_000 }, async (context) => {
+test('s002_r30_spanish_at_200_percent_fits', { timeout: BUILD_MS + TITLE_MS + 5 * 60_000 }, async (context) => {
   if (!isWindows) context.skip(WINDOWS_ONLY);
-  requireExe();
+  const exe = await testBuild();
+  const { video, picture } = newMedia();
   const dataFolder = newDataFolder('{"language":"es"}');
-  const app = startDrawn(dataFolder, { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' });
+  const app = startExeDrawn(exe, dataFolder, DEBUG_PORT);
   const page = await devtools(dataFolder);
   if (!page) {
     await closeAndWait(app);
     context.skip(NO_PORT);
     return;
   }
-  try {
+  await withPage(app, page, async () => {
     // The window at the minimum size, 800 by 560 scaled pixels of content.
     // Windows applies a minimum only to a person's resizing, not to a
     // program's, so the test sets that size itself: the frame is the outer
@@ -317,7 +210,14 @@ test('s002_r30_spanish_at_200_percent_fits', { timeout: TITLE_MS + 120_000 }, as
     const outer = windowPlace(app.child.pid!)!;
     const [width, height, scale] = await page.evaluate<number[]>('[innerWidth, innerHeight, devicePixelRatio]');
     const frame = [outer.width - Math.round(width * scale), outer.height - Math.round(height * scale)];
-    moveWindow(app.child.pid!, 50, 50, Math.round(800 * scale) + frame[0], Math.round(560 * scale) + frame[1]);
+    const work = workArea();
+    moveWindow(
+      app.child.pid!,
+      work.left + 50,
+      work.top + 50,
+      Math.round(800 * scale) + frame[0],
+      Math.round(560 * scale) + frame[1],
+    );
     // The page follows the window a little later, more so under load.
     const size = await settled<number[]>(
       page,
@@ -329,22 +229,44 @@ test('s002_r30_spanish_at_200_percent_fits', { timeout: TITLE_MS + 120_000 }, as
     // size does to the page.
     await page.evaluate(`document.documentElement.style.fontSize = '200%'`);
     expect(await page.evaluate<string>('document.documentElement.lang')).toBe('es-ES');
+    // The app opens on Quick Drop (S010-R1), so it is checked first, empty.
+    expect(await page.evaluate<boolean>(`!!document.querySelector('[data-drop-area]')`)).toBe(true);
     expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
-    // And in English.
+    // Then with seven cards, five of which say how many files they apply
+    // to, beside a batch with a running job (S010-N5).
+    await showCardsAndBatch(page, video, picture, CARDS_MS);
+    expect((await page.evaluate<string[][]>(CARDS)).filter(([, count]) => count !== '').length).toBe(11);
+    expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
+    // Then Settings, opened by its entry, in Spanish and in English.
+    await page.evaluate(`document.querySelector('[data-entry="settings"]').click()`);
+    expect(await settled<boolean>(page, `!!document.querySelector('input[value="en"]')`, (v) => v)).toBe(true);
+    expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
     await page.evaluate(`document.querySelector('input[value="en"]').click()`);
     expect(await settled<string>(page, 'document.documentElement.lang', (v) => v === 'en-US')).toBe('en-US');
     expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
-  } finally {
-    page.close();
-    await closeAndWait(app);
-  }
+    // Quick Drop again, in English, with the same cards and batch.
+    await page.evaluate(`document.querySelector('[data-entry="quick-drop"]').click()`);
+    const shown = `[document.querySelectorAll('.card').length, document.querySelectorAll('.batch').length]`;
+    expect(await settled<number[]>(page, shown, (v) => v[0] === 13 && v[1] === 1)).toEqual([13, 1]);
+    expect(await settled<string[]>(page, LAYOUT_PROBLEMS, (v) => v.length === 0)).toEqual([]);
+    // Nothing left running, so the window closes without the question.
+    await cancelEverything(page, 60_000);
+  });
 });
 
-test('s002_r32_r33_motion_and_contrast_rules_apply', { timeout: TITLE_MS + 120_000 }, async (context) => {
+// Presses Tab as a keyboard user does, with the page treated as focused.
+async function pressTab(page: Page) {
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  }
+}
+
+test('s002_r32_r33_motion_and_contrast_rules_apply', { timeout: BUILD_MS + TITLE_MS + 5 * 60_000 }, async (context) => {
   if (!isWindows) context.skip(WINDOWS_ONLY);
-  requireExe();
+  const exe = await testBuild();
+  const { video, picture } = newMedia();
   const dataFolder = newDataFolder();
-  const app = startDrawn(dataFolder, { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' });
+  const app = startExeDrawn(exe, dataFolder, DEBUG_PORT);
   const page = await devtools(dataFolder);
   if (!page) {
     await closeAndWait(app);
@@ -353,42 +275,81 @@ test('s002_r32_r33_motion_and_contrast_rules_apply', { timeout: TITLE_MS + 120_0
   }
   const settle = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
   const entry = `document.querySelector('.entry[aria-current="page"]')`;
-  try {
-    // Reduced motion: the shared time is zero and the entry's transition too.
-    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await withPage(app, page, async () => {
+    // Quick Drop, where the app opens, with cards and a batch (S010-N5).
+    await showCardsAndBatch(page, video, picture, CARDS_MS);
+    // Reduced motion: the shared time is zero and the entry's transition
+    // too, and nothing on Quick Drop moves.
+    await page.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
     await page.evaluate(settle);
     expect(
       await page.evaluate<string[]>(
         `[getComputedStyle(document.documentElement).getPropertyValue('--motion-fast').trim(), getComputedStyle(${entry}).transitionDuration]`,
       ),
     ).toEqual(['0s', '0s']);
+    expect(
+      await page.evaluate<string[]>(`[...document.querySelectorAll('[data-drop-area], [data-drop-area] *')]
+          .filter((element) => {
+            const style = getComputedStyle(element);
+            return [...style.transitionDuration.split(','), ...style.animationDuration.split(',')]
+              .some((time) => parseFloat(time) > 0);
+          })
+          .map((element) => element.className)`),
+    ).toEqual([]);
     // Contrast theme: the current entry's border is the system highlight,
-    // and the focus mark is still an outline.
+    // the cards keep a border in the button text colour, the batch and its
+    // jobs in the text colour, and the focus mark is still an outline.
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
     await page.evaluate(settle);
-    const [border, highlight] = await page.evaluate<string[]>(`(() => {
-      const probe = document.createElement('span');
-      probe.style.color = 'Highlight';
-      document.body.append(probe);
-      const highlight = getComputedStyle(probe).color;
-      probe.remove();
-      return [getComputedStyle(${entry}).borderTopColor, highlight];
-    })()`);
-    expect(border).toBe(highlight);
+    const colours = await page.evaluate<Record<string, string>>(`(() => {
+        const system = (name) => {
+          const probe = document.createElement('span');
+          probe.style.color = name;
+          document.body.append(probe);
+          const colour = getComputedStyle(probe).color;
+          probe.remove();
+          return colour;
+        };
+        const border = (selector) => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return style.borderTopStyle + ' ' + style.borderTopColor;
+        };
+        return {
+          Highlight: system('Highlight'),
+          ButtonText: system('ButtonText'),
+          CanvasText: system('CanvasText'),
+          entry: getComputedStyle(${entry}).borderTopColor,
+          card: border('.card'),
+          batch: border('.batch'),
+          job: border('.job'),
+        };
+      })()`);
+    expect(colours.entry).toBe(colours.Highlight);
+    expect(colours.card).toBe(`solid ${colours.ButtonText}`);
+    expect(colours.batch).toBe(`solid ${colours.CanvasText}`);
+    expect(colours.job).toBe(`solid ${colours.CanvasText}`);
     // A Tab press, with the page treated as focused, moves the focus as a
     // keyboard user does; the control reached shows the mark.
     await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await page.evaluate(`${entry}.focus()`);
-    for (const type of ['rawKeyDown', 'keyUp']) {
-      await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await pressTab(page);
+    await page.evaluate(settle);
+    const mark = `[document.activeElement.matches(':focus-visible'), getComputedStyle(document.activeElement).outlineStyle, getComputedStyle(document.activeElement).outlineColor]`;
+    expect(await page.evaluate<[boolean, string, string]>(mark)).toEqual([true, 'solid', colours.Highlight]);
+    // Tab on to the first card, which shows the same mark.
+    for (
+      let presses = 0;
+      presses < 60 && !(await page.evaluate<boolean>(`document.activeElement.matches('.card')`));
+      presses++
+    ) {
+      await pressTab(page);
     }
     await page.evaluate(settle);
-    const focused = await page.evaluate<[boolean, string, string]>(
-      `[document.activeElement.matches(':focus-visible'), getComputedStyle(document.activeElement).outlineStyle, getComputedStyle(document.activeElement).outlineColor]`,
-    );
-    expect(focused).toEqual([true, 'solid', highlight]);
-  } finally {
-    page.close();
-    await closeAndWait(app);
-  }
+    expect(await page.evaluate<boolean>(`document.activeElement.matches('.card')`)).toBe(true);
+    expect(await page.evaluate<[boolean, string, string]>(mark)).toEqual([true, 'solid', colours.Highlight]);
+    // Nothing left running, so the window closes without the question.
+    await cancelEverything(page, 60_000);
+  });
 });

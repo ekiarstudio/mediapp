@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { buildCommand, buildScript } from '../../scripts/build-for-tests.mjs';
+import { buildCommand, buildScript, testBuildSteps } from '../../scripts/build-for-tests.mjs';
 import { removeSourceMaps } from '../../scripts/remove-source-maps.mjs';
 import { offlineCommand } from '../../scripts/test-offline.mjs';
 import viteConfig from '../../vite.config.ts';
@@ -45,11 +45,22 @@ test('s001_r5_one_documented_script_per_job', () => {
     'build',
   ]);
   expect(buildCommand('linux', {})).toMatchObject({ command: 'npm', args: ['run', 'interface:build'] });
+  // On Windows it also makes the test build of the real-app tests of spec
+  // 010 once, before any test runs: a build made by the tests themselves ran
+  // while other tests' apps were running and could not replace a running
+  // program (S010 T17).
+  expect(testBuildSteps('win32').map((step) => step.join(' '))).toEqual([
+    'cargo build --release --locked -p mediapp --features test-steps,tauri/custom-protocol --target-dir target/quick-drop-test',
+    'node scripts/ffmpeg.mjs --copy target/quick-drop-test/release/ffmpeg',
+  ]);
+  for (const platform of ['linux', 'darwin'] as const) expect(testBuildSteps(platform)).toEqual([]);
   expect(steps('build')).toEqual([
     'npm run interface:build',
     'node scripts/check-licenses.mjs --bundle',
     'node scripts/remove-source-maps.mjs',
     'tauri build --no-bundle --ci',
+    // The pinned FFmpeg beside the executable (S005-R1, plan 005).
+    'node scripts/ffmpeg.mjs --copy target/release/ffmpeg',
   ]);
   expect(steps('licenses')).toEqual([
     'node scripts/doctor.mjs --licenses',

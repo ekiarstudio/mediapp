@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 pub use capability::{
-    CapabilityDescription, Catalog, Port, SettingDescription, SettingType, Unavailable, Work,
+    CapabilityDescription, Catalog, Port, SettingDescription, SettingType, Unavailable,
+    UnavailableCode, Work,
 };
 pub use read::read;
 pub use serde_json::Number;

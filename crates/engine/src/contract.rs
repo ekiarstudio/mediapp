@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use mediapp_workflow::{CapabilityDescription, Literal, Number, Unavailable};
 
+use crate::output::Scope;
+
 /// Something that runs the steps of one or more capabilities. A workflow
 /// names capabilities, never engines (S003-R2).
 pub trait Engine: Send + Sync {
@@ -78,6 +80,16 @@ pub struct StepRun {
     pub capability: String,
     pub inputs: BTreeMap<String, Value>,
     pub settings: BTreeMap<String, Literal>,
+    /// The job's source file, which names its outputs (S004-R2): the first
+    /// file of the input that made the batch, else of the first file input.
+    pub source: Option<PathBuf>,
+    /// The folder the submission asked for, used instead of the source's
+    /// folder (S004-R6).
+    pub destination: Option<PathBuf>,
+    /// True when the step gives a final result of the workflow, so it writes
+    /// a named output; false when its file only feeds another step, so it
+    /// writes a scratch file (S004-R2).
+    pub is_final: bool,
 }
 
 impl StepRun {
@@ -245,12 +257,65 @@ impl StepShared {
 #[derive(Clone, Debug)]
 pub struct StepContext {
     shared: Arc<StepShared>,
-    files: Arc<Mutex<Vec<PathBuf>>>,
+    pub(crate) files: Arc<Mutex<Vec<PathBuf>>>,
+    /// What the job gives the step for naming its outputs (S004).
+    pub(crate) scope: Scope,
+    /// True for a step the app runs outside the queue: it may create no
+    /// file (S003-R28 as amended for S010-R11).
+    pub(crate) outside: bool,
+}
+
+/// Stops a step run outside the queue: its context reports a cancel, so
+/// its program is ended as on a cancel (S003-R18).
+#[derive(Clone, Debug)]
+pub struct Stop(Arc<StepShared>);
+
+impl Stop {
+    pub fn stop(&self) {
+        self.0.cancel();
+    }
+
+    /// True once [`Stop::stop`] was called.
+    pub fn stopped(&self) -> bool {
+        self.0.cancelled.load(Ordering::SeqCst)
+    }
+}
+
+/// The failure of a step outside the queue that asked to create a file.
+pub(crate) fn outside_refusal() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "a step run outside the queue may create no file",
+    )
 }
 
 impl StepContext {
     pub(crate) fn new(shared: Arc<StepShared>, files: Arc<Mutex<Vec<PathBuf>>>) -> Self {
-        StepContext { shared, files }
+        StepContext {
+            shared,
+            files,
+            scope: Scope::default(),
+            outside: false,
+        }
+    }
+
+    /// A context for running an engine outside the queue, for reading that
+    /// writes nothing (S003-R28 as amended for S010-R11): every file the
+    /// step would create is refused, and the [`Stop`] ends it as a cancel
+    /// does, its programs within the time of S003-R18. A program it starts
+    /// runs as in a step: below normal priority, with no window, tied to
+    /// the app.
+    pub fn outside_queue() -> (StepContext, Stop) {
+        let shared = Arc::new(StepShared::new());
+        let mut cx = StepContext::new(Arc::clone(&shared), Arc::new(Mutex::new(Vec::new())));
+        cx.outside = true;
+        (cx, Stop(shared))
+    }
+
+    /// The same context for a step of a job that names its outputs.
+    pub(crate) fn with_scope(mut self, scope: Scope) -> Self {
+        self.scope = scope;
+        self
     }
 
     /// Reports how far the step has got. A percentage is kept between 0
@@ -279,6 +344,12 @@ impl StepContext {
     /// anything already exists at the path (S003-R24, R28).
     pub fn reserve(&self, path: impl AsRef<Path>) -> Result<File, ReserveError> {
         let given = path.as_ref();
+        if self.outside {
+            return Err(ReserveError::Io {
+                path: given.to_path_buf(),
+                error: outside_refusal(),
+            });
+        }
         // Kept as an absolute path, so removing it later never depends on the
         // current folder at that time. Errors name the path as given.
         let full = std::path::absolute(given).map_err(|error| ReserveError::Io {
