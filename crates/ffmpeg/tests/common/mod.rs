@@ -213,6 +213,26 @@ pub fn probed(programs: &Programs, path: &Path) -> Option<Json> {
     serde_json::from_slice(&output.stdout).ok()
 }
 
+/// Whether the FFmpeg found reads animated WebP back. The pinned build does,
+/// from FFmpeg 9 on (D-047); one found on macOS or Linux may be older
+/// (S005-N2), and the part of a test that needs it is then skipped.
+pub fn reads_moving_webp(programs: &Programs) -> bool {
+    let decoders = Command::new(&programs.ffmpeg)
+        .args(["-hide_banner", "-decoders"])
+        .output()
+        .expect("FFmpeg runs");
+    let reads =
+        mediapp_ffmpeg::has_encoder(&String::from_utf8_lossy(&decoders.stdout), "webp_anim");
+    assert!(
+        reads || !cfg!(windows),
+        "the pinned build has no animated WebP decoder"
+    );
+    if !reads {
+        eprintln!("skipped: this FFmpeg has no animated WebP decoder (webp_anim)");
+    }
+    reads
+}
+
 /// The kinds of the streams of a file, as ffprobe names them.
 pub fn stream_kinds(json: &Json) -> Vec<String> {
     json["streams"]

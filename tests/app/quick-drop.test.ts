@@ -5,7 +5,7 @@
 // folder and settings folder and opens on the test screen (windows.ts), and
 // the media are generated in a temporary folder of their own.
 
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -34,6 +34,7 @@ import {
   listProcesses,
   settingsFolder,
   type StartedApp,
+  removeFolder,
 } from './windows.ts';
 
 // Reading waits for the FFmpeg check (S010-R14), which takes a few seconds.
@@ -45,8 +46,7 @@ const QUIT_MS = 3_000;
 
 const folders: string[] = [];
 afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  for (const folder of folders.splice(0)) removeFolder(folder);
 });
 
 function newFolder(prefix: string): string {

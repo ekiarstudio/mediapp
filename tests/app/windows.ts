@@ -26,6 +26,22 @@ export const releaseExe = join(targetDir, 'release', 'mediapp.exe');
 export const debugExe = join(targetDir, 'debug', 'mediapp.exe');
 export const isWindows = process.platform === 'win32';
 
+/** Removes a folder and all it holds, trying for up to 15 seconds: Windows
+ * keeps files of a program that has just ended in use for a moment. The
+ * retries of rmSync itself do not cover a refusal of the folder. */
+export function removeFolder(folder: string): void {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
 // The version in the root Cargo.toml, the project's single version source.
 export function workspaceVersion(): string {
   const manifest = parse(readFileSync(join(root, 'Cargo.toml'), 'utf8')) as {
@@ -401,7 +417,7 @@ export function startWithOwnData(
         const usesFolder = (process: ProcessInfo) => process.commandLine.includes(dataFolder);
         for (const process of listProcesses().filter(usesFolder)) killTree(process.pid);
       } finally {
-        if (!options.dataFolder) rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+        if (!options.dataFolder) removeFolder(dataFolder);
       }
     },
   };

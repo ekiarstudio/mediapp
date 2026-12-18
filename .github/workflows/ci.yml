@@ -53,7 +53,11 @@ jobs:
         run: sudo apt-get install -y ffmpeg
       - name: Install FFmpeg with Homebrew
         if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        # The plain formula has no Vorbis or WebP encoder; the full one has
+        # them but is not put on the search path.
+        run: |
+          brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - name: Setup
         if: runner.os == 'Windows'
         shell: cmd

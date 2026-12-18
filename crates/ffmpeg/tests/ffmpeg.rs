@@ -867,18 +867,7 @@ fn frames_decoded(programs: &mediapp_ffmpeg::Programs, path: &Path) -> u64 {
 fn s005_r5_animated_webp_is_an_animation() {
     let Some(engine) = engine() else { return };
     let programs = programs(&engine);
-    // The pinned build decodes animated WebP from FFmpeg 9 on (D-047); an
-    // FFmpeg found on macOS or Linux may be older (S005-N2).
-    let decoders = std::process::Command::new(&programs.ffmpeg)
-        .args(["-hide_banner", "-decoders"])
-        .output()
-        .expect("FFmpeg runs");
-    let decoders = String::from_utf8_lossy(&decoders.stdout);
-    if !mediapp_ffmpeg::has_encoder(&decoders, "webp_anim") {
-        if cfg!(windows) {
-            panic!("the pinned build has no animated WebP decoder");
-        }
-        eprintln!("skipped: this FFmpeg has no animated WebP decoder (webp_anim)");
+    if !reads_moving_webp(&programs) {
         return;
     }
     let dir = temp_dir("r5-animated-webp");

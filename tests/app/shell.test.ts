@@ -3,7 +3,7 @@
 // reads or changes the owner's own choices.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -41,6 +41,7 @@ import {
   testScreen,
   workArea,
   type StartedApp,
+  removeFolder,
 } from './windows.ts';
 
 const ON_MAIN_SCREEN = 'it would open a window on the main screen; it runs on CI, where there is one screen';
@@ -50,8 +51,7 @@ const CARDS_MS = 60_000;
 
 const folders: string[] = [];
 afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  for (const folder of folders.splice(0)) removeFolder(folder);
 });
 
 function newDataFolder(settings?: string): string {
