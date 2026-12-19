@@ -14,13 +14,14 @@ use mediapp_engine::{OutputRequest, Reason, StepContext, StepError, StepRun};
 use crate::convert::{ON_WHITE, PALETTE, encode, run_arguments, video_options, write};
 use crate::gif::{WHOLE_FRAMES, clear_between_frames};
 use crate::probe::probe;
+use crate::steps::Quality;
 use crate::{Programs, space};
 
 /// The formats images are joined into (S017-R1).
 pub const JOIN_FORMATS: [&str; 3] = ["gif", "webp", "mp4"];
 
-/// Images shown in one second: each one for half a second (S017-R5).
-const PER_SECOND: f64 = 2.0;
+/// The seconds each image is shown when nothing else is said (S017-R5).
+const SECONDS: f64 = 0.5;
 
 /// The share of the progress that drawing the images takes.
 const DRAWING: f64 = 80.0;
@@ -39,6 +40,14 @@ pub fn run(
 ) -> Result<PathBuf, StepError> {
     let format = step.text("format").unwrap_or("gif");
     let name = step.text("name").unwrap_or_default();
+    let quality = step
+        .text("quality")
+        .and_then(Quality::named)
+        .unwrap_or_default();
+    // A GIF keeps times in hundredths, so every format does (S018-R20).
+    let hundredths = (step.number("seconds").unwrap_or(SECONDS) * 100.0)
+        .round()
+        .max(1.0);
     if images.is_empty() || !JOIN_FORMATS.contains(&format) {
         return Err(StepError::new(Reason::Other, "nothing to join"));
     }
@@ -118,7 +127,7 @@ pub fn run(
             "-video_size",
             &format!("{width}x{height}"),
             "-framerate",
-            &PER_SECOND.to_string(),
+            &format!("100/{hundredths}"),
         ]);
         let options = match format {
             "gif" => {
@@ -129,7 +138,11 @@ pub fn run(
             }
             "webp" => strings(&[
                 "-quality",
-                "75",
+                match quality {
+                    Quality::High => "90",
+                    Quality::Normal => "75",
+                    Quality::Small => "50",
+                },
                 "-loop",
                 "0",
                 "-c:v",
@@ -137,15 +150,19 @@ pub fn run(
                 "-f",
                 "webp",
             ]),
-            // A usual frame rate: some players handle two a second badly.
+            // Near a usual frame rate, since some players handle two a second
+            // badly, and one that gives each image a whole number of frames,
+            // so that each is shown for exactly its time (S018-R20).
             _ => {
-                let mut options = strings(&["-vf", &format!("{ON_WHITE},fps=30")]);
-                options.extend(strings(video_options(format)));
+                let each = (0.3 * hundredths).round().max(1.0);
+                let filter = format!("{ON_WHITE},fps={}/{hundredths}", 100.0 * each);
+                let mut options = strings(&["-vf", &filter]);
+                options.extend(video_options(format, quality, None));
                 options
             }
         };
         let args = run_arguments(&all, false, &reading, &options, part, threads);
-        let duration = Some(images.len() as f64 / PER_SECOND);
+        let duration = Some(images.len() as f64 * hundredths / 100.0);
         encode(programs, args, duration, &images[0], part, cx, &|done| {
             DRAWING + done * (100.0 - DRAWING) / 100.0
         })?;

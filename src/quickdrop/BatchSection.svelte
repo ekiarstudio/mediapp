@@ -6,17 +6,19 @@
   import { expectFocusLoss, first } from './focus.ts';
   import { slotsNeedingFolder } from './names.ts';
   import type { QuickDropState } from './state.svelte.ts';
-  import { ENDED_STATES, actionName, type Batch, type Slot } from './types.ts';
+  import { en } from '../i18n/en.ts';
+  import { reasonText } from '../tools/steps.ts';
+  import { ENDED_STATES, batchName, type Batch, type Slot } from './types.ts';
 
   let { batch, quickDrop, language }: { batch: Batch; quickDrop: QuickDropState; language: Language } = $props();
   const t = (key: TextKey) => translate(language, key);
 
-  const action = $derived(actionName(language, batch.action));
+  const action = $derived(batchName(language, batch));
   const total = $derived(batch.slots.length);
   const ended = $derived(batch.slots.filter((slot) => ENDED_STATES.includes(slot.state)).length);
   // The summary belongs to a batch whose jobs have all ended; a retry that
   // is running again hides it until it ends (R32).
-  const summary = $derived(ended === total && batch.summary ? batch.summary : null);
+  const summary = $derived(total > 0 && ended === total && batch.summary ? batch.summary : null);
   const withFolder = $derived(slotsNeedingFolder(batch.slots));
 
   /**
@@ -43,20 +45,41 @@
 >
   <div class="head">
     <h3 id={`quick-drop-batch-title-${batch.id}`}>
-      {fill(language, 'quickDrop.batch', { action, ended, total })}
+      {total > 0 ? fill(language, 'quickDrop.batch', { action, ended, total }) : action}
     </h3>
-    <button
-      type="button"
-      class="button"
-      aria-label={fill(language, 'quickDrop.cancelBatchNamed', { action })}
-      onclick={() => quickDrop.cancel({ batch: batch.id })}
-    >
-      {t('quickDrop.cancelBatch')}
-    </button>
+    {#if total > 0}
+      <button
+        type="button"
+        class="button"
+        aria-label={fill(language, 'quickDrop.cancelBatchNamed', { action })}
+        onclick={() => quickDrop.cancel({ batch: batch.id })}
+      >
+        {t('quickDrop.cancelBatch')}
+      </button>
+    {/if}
   </div>
 
   {#if summary}
     <p class="summary">{quickDrop.summaryText(summary)}</p>
+  {/if}
+
+  {#if batch.stopped}
+    <p class="summary">{reasonText(language, batch.stopped, en)}</p>
+  {/if}
+
+  {#if batch.endsEarly?.length}
+    <p class="left">{fill(language, 'tools.endsEarly', { names: batch.endsEarly.join(', ') })}</p>
+  {/if}
+
+  {#if batch.notRun?.length}
+    <div class="left" data-not-run>
+      <p>{t('tools.notRun')}</p>
+      <ul>
+        {#each batch.notRun as file (file.path)}
+          <li><span class="name">{file.name}</span> {reasonText(language, file.reason, en)}</li>
+        {/each}
+      </ul>
+    </div>
   {/if}
 
   <ul class="jobs">
@@ -171,6 +194,18 @@
   .summary {
     margin: 0;
     font-weight: var(--weight-medium);
+  }
+
+  .left,
+  .left p {
+    margin: 0;
+    color: var(--colour-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .left ul {
+    margin: 0;
+    padding-inline-start: var(--space-5);
   }
 
   .jobs {

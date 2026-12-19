@@ -50,7 +50,8 @@ The card follows S010: it says how many files it fits, starts one batch, asks no
 
 ## Out of scope
 
-- Choosing quality, codec or size: spec 018.
+- Choosing the quality: the tools of spec 018 (S018-R37). Choosing the codec
+  or the size of a video: no spec yet.
 - Hardware encoding.
 - Converting HDR colours to standard ones: the result may look pale.
 - Copying streams without encoding them again.
@@ -70,3 +71,5 @@ None.
 
 - 2026-12-15: drafted. The owners approved specs 011 to 017 and their plan in
   advance, after one review by another model (D-048).
+- 2026-12-18: the quality can be chosen in a tool; codec and size stay out. Approved by the
+  owners with spec 018 (D-049).

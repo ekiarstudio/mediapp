@@ -46,11 +46,13 @@ explorer.
   S002-R16.
 - **S010-R2** THE APP SHALL show the whole Quick Drop screen as a place to
   drop files, with a short text that says so and a "Choose files" button
-  that opens the system's file picker for several files.
+  that opens the system's file picker for several files. A drop on a pinned
+  recipe's tile goes to that recipe instead (S018-R33).
 - **S010-R3** WHEN the user drags files over any screen of the main window
   and no question of the app is open, THE APP SHALL show Quick Drop, mark
   its entry as the current one, mark the screen as ready to take the files,
-  and leave the keyboard focus where it was. This amends S002-R3 for this
+  and leave the keyboard focus where it was. A tool's screen keeps the files
+  dropped on it instead (S018-R6). This amends S002-R3 for this
   case. Screens added later with a drop place of their own amend this
   requirement.
 - **S010-R4** WHEN a drag that R3 brought to Quick Drop leaves the window
@@ -63,7 +65,8 @@ explorer.
 
 - **S010-R6** WHEN the user drops or chooses items, THE APP SHALL add to the
   files waiting for an action: each file as it is, and for each folder the
-  files directly inside it, not those in its subfolders.
+  files directly inside it, not those in its subfolders. Files dropped on a
+  recipe's tile, or in a tool, do not join the waiting files (S018-R6, R33).
 - **S010-R7** WHEN files are added, THE APP SHALL take each file only once,
   comparing paths as the file system does (S004-R3), and SHALL use paths as
   given, without following links.
@@ -101,7 +104,7 @@ explorer.
   (S000-R1); a card that does not apply to every usable file SHALL say how
   many of them it applies to. With this spec the actions are "Convert to
   <format>", one per format of S005-R5; specs 014 to 017 add theirs after
-  them.
+  them. Pinned recipes are shown as tiles, apart from the cards (S018-R32).
 - **S010-R17** A "Convert to <format>" card SHALL NOT apply to a file that
   is already in that format.
 - **S010-R18** THE APP SHALL list the waiting files no card applies to, each
@@ -109,7 +112,7 @@ explorer.
 - **S010-R19** WHEN the user picks a card, THE APP SHALL start the action on
   every waiting file it applies to, as one batch, with the action's default
   settings and without asking anything else (S000-R2), and SHALL then empty
-  the waiting files.
+  the waiting files. A tile takes out only the files it runs on (S018-R34).
 - **S010-R20** IF the engine an action needs is not available (S005-R3),
   THEN THE APP SHALL show its card as unavailable, with the reason, and not
   start it.
@@ -163,7 +166,8 @@ explorer.
 - **S010-R36** WHEN reading ends, a batch ends, or a job fails, THE APP
   SHALL announce it to screen readers without moving the keyboard focus.
 - **S010-R37** WHEN the user picks a card, THE APP SHALL move the keyboard
-  focus to the new batch in the list.
+  focus to the new batch in the list, and likewise when the user picks a
+  tile (S018-R34).
 
 ## Non-functional requirements
 
@@ -217,7 +221,7 @@ file, never in place of a source.
 
 ## Out of scope
 
-- Recipe and workflow tiles on Quick Drop, and pinning: spec 018.
+- Workflow tiles on Quick Drop: phase 5. Recipe tiles are spec 018.
 - The pad: spec 019.
 - Every action other than "Convert to" and its settings: specs 011 to 017.
 - Keeping the history of runs after the app ends: projects (phase 2).
@@ -256,3 +260,5 @@ None.
 - 2026-12-14: animated WebP settled: the pinned FFmpeg moves to a release
   that decodes it (D-047, research note 2026-12-14-animated-webp).
 - 2026-12-15: R16 names the specs that add actions (D-048).
+- 2026-12-18: R2, R3, R6, R16, R19 and R37 name the tools and the recipe tiles. Approved by the
+  owners with spec 018 (D-049).

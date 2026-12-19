@@ -1,10 +1,12 @@
 //! The Mediapp desktop shell: one window, the user's kept choices and the
 //! window's place (specs 001 and 002), the one job queue, and closing the
 //! app while it works (spec 003), with the FFmpeg engine (spec 005), and
-//! Quick Drop (spec 010).
+//! Quick Drop (spec 010), and the tools and recipes of spec 018.
 
 pub mod closing;
 pub mod quick_drop;
+pub mod recipes;
+pub mod sample;
 pub mod settings;
 pub mod window_place;
 
@@ -14,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mediapp_engine::{Config, Log, Queue, Registry};
-use mediapp_ffmpeg::FfmpegEngine;
+use mediapp_ffmpeg::{FfmpegEngine, Steps};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{
@@ -25,10 +27,13 @@ use tauri_plugin_dialog::DialogExt;
 
 use closing::{Answer, CloseAction, CloseNotice, Closing, Phase};
 use quick_drop::batches::SlotView;
+use quick_drop::place::{PlaceId, Tool};
+use quick_drop::tools::{Check, DropPlace};
 use quick_drop::{
     CancelTarget, DragEvent, Notice, Opener, Parts, Pickers, QuickDrop, Refusal, Snapshot,
 };
 
+use recipes::{Listed, Recipes};
 use settings::{Choices, Colour, Language, Settings, ThemeChoice, WindowPlace};
 use window_place::{FIRST_SIZE, Place, Rect, Screen};
 
@@ -300,6 +305,185 @@ async fn destination_decline(
     Ok(())
 }
 
+// The tools and recipes of spec 018. Files are named by the ids the core
+// gave, recipes by the name of their file, checked by the store.
+
+/// Opens the system's picker for a tool's files (S018-R5).
+#[tauri::command]
+async fn tool_choose(
+    tool: Tool,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.inner().choose_to(PlaceId::Tool(tool));
+    Ok(())
+}
+
+/// Stops the reading of a tool's files; the unread ones leave it.
+#[tauri::command]
+async fn tool_stop_reading(
+    tool: Tool,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    quick_drop.stop_reading_in(PlaceId::Tool(tool));
+    Ok(())
+}
+
+/// Takes one file, or every file, out of a tool (S018-R5).
+#[tauri::command]
+async fn tool_remove(
+    tool: Tool,
+    file: Option<u64>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), String> {
+    match file {
+        Some(file) => quick_drop.remove_file(tool, file),
+        None => quick_drop.clear_place(PlaceId::Tool(tool)),
+    }
+    Ok(())
+}
+
+/// What running the steps would do (S018-R21).
+#[tauri::command]
+async fn tool_check(
+    tool: Tool,
+    steps: Steps,
+    sample: Option<u64>,
+    name: Option<String>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<Check, Refusal> {
+    quick_drop.check(tool, &steps, sample, name.as_deref())
+}
+
+/// Runs the steps on every file they fit, as one batch (S018-R22).
+#[tauri::command]
+async fn tool_run(
+    tool: Tool,
+    steps: Steps,
+    revision: u64,
+    name: Option<String>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<u64, Refusal> {
+    quick_drop.run_tool(tool, &steps, revision, name.as_deref())
+}
+
+/// The still picture of a moment, on a thread that may wait (S018-R10).
+#[tauri::command]
+async fn tool_still(
+    tool: Tool,
+    file: u64,
+    at: f64,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<String, Refusal> {
+    let quick_drop = Arc::clone(&quick_drop);
+    tauri::async_runtime::spawn_blocking(move || quick_drop.still(tool, file, at))
+        .await
+        .unwrap_or_else(|_| Err(Refusal::code("other")))
+}
+
+/// The page says where a drop fell (S018-R6, R33). False when it was too
+/// late.
+#[tauri::command]
+async fn drop_take(
+    number: u64,
+    place: DropPlace,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<bool, Refusal> {
+    let recipe = match &place {
+        DropPlace::Recipe(id) => Some(recipes.to_run(id)),
+        _ => None,
+    };
+    let (recipe, refused) = match recipe {
+        Some(Err(refusal)) => (None, Some(refusal)),
+        other => (other.and_then(Result::ok), None),
+    };
+    let taken = quick_drop.drop_take(number, place, recipe);
+    refused.map_or(Ok(taken), Err)
+}
+
+/// Every recipe, the examples made first if there is no store (S018-R28,
+/// R35).
+#[tauri::command]
+async fn recipes_list(
+    language: Language,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<Listed, Refusal> {
+    recipes.list(language)
+}
+
+/// Keeps a new recipe (S018-R26).
+#[tauri::command]
+async fn recipe_add(
+    name: String,
+    steps: Steps,
+    pin: bool,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<(String, Listed), Refusal> {
+    recipes.add(&name, &steps, pin)
+}
+
+/// Gives a recipe another name or other steps (S018-R29, R30).
+#[tauri::command]
+async fn recipe_change(
+    id: String,
+    name: Option<String>,
+    steps: Option<Steps>,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<Listed, Refusal> {
+    recipes.change(&id, name.as_deref(), steps.as_ref())
+}
+
+/// Pins or unpins a recipe (S018-R29).
+#[tauri::command]
+async fn recipe_pin(
+    id: String,
+    pin: bool,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<Listed, Refusal> {
+    recipes.pin(&id, pin)
+}
+
+/// Puts the pinned recipes in order (S018-R32).
+#[tauri::command]
+async fn recipes_order(
+    ids: Vec<String>,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<Listed, Refusal> {
+    recipes.order(&ids)
+}
+
+/// Deletes a recipe, never a file made with it (S018-R29).
+#[tauri::command]
+async fn recipe_delete(
+    id: String,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<Listed, Refusal> {
+    recipes.delete(&id)
+}
+
+/// Shows a recipe's file in its folder (S018-R31).
+#[tauri::command]
+async fn recipe_show(
+    id: String,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), Refusal> {
+    quick_drop.show_file(&recipes.file(&id)?)
+}
+
+/// Runs a recipe on the waiting files, or on files chosen (S018-R34).
+#[tauri::command]
+async fn recipe_run(
+    id: String,
+    revision: u64,
+    recipes: tauri::State<'_, Arc<Recipes>>,
+    quick_drop: tauri::State<'_, Arc<QuickDrop>>,
+) -> Result<(), Refusal> {
+    quick_drop
+        .inner()
+        .run_recipe(recipes.to_run(&id)?, revision)
+}
+
 /// For the real-app tests only: takes the paths it is given as a drop
 /// does, because a test cannot fill the system's file dialog reliably
 /// (S010 T1 (b)). Compiled only with the `test-steps` feature and in unit
@@ -308,9 +492,15 @@ async fn destination_decline(
 #[tauri::command]
 async fn quick_drop_test_add(
     paths: Vec<PathBuf>,
+    place: Option<DropPlace>,
     quick_drop: tauri::State<'_, Arc<QuickDrop>>,
-) -> Result<(), String> {
-    quick_drop.take(paths);
+    recipes: tauri::State<'_, Arc<Recipes>>,
+) -> Result<(), Refusal> {
+    match place {
+        Some(DropPlace::Tool(tool)) => quick_drop.take_to(PlaceId::Tool(tool), paths),
+        Some(DropPlace::Recipe(id)) => quick_drop.take_for(recipes.to_run(&id)?, paths, false),
+        _ => quick_drop.take(paths),
+    }
     Ok(())
 }
 
@@ -337,7 +527,22 @@ macro_rules! app_commands {
             quick_drop_show,
             quick_drop_clear_ended,
             destination_choose,
-            destination_decline
+            destination_decline,
+            tool_choose,
+            tool_stop_reading,
+            tool_remove,
+            tool_check,
+            tool_run,
+            tool_still,
+            drop_take,
+            recipes_list,
+            recipe_add,
+            recipe_change,
+            recipe_pin,
+            recipes_order,
+            recipe_delete,
+            recipe_show,
+            recipe_run
             $(, $extra)*
         ]
     };
@@ -415,6 +620,21 @@ fn drag_event(event: &DragDropEvent) -> Option<DragEvent> {
         DragDropEvent::Drop { paths, .. } => Some(DragEvent::Drop(paths.clone())),
         DragDropEvent::Leave => Some(DragEvent::Leave),
         _ => None,
+    }
+}
+
+/// Gives a drag event to Quick Drop, with its place in the window, so that
+/// the page can say what is there (S018-R33).
+fn take_drag(quick_drop: &QuickDrop, event: &DragDropEvent) {
+    if let DragDropEvent::Drop { paths, position } = event {
+        quick_drop.drop_at(paths.clone(), position.x, position.y);
+        return;
+    }
+    if let Some(event) = drag_event(event) {
+        quick_drop.drag(event);
+    }
+    if let DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } = event {
+        quick_drop.drag_at(position.x, position.y);
     }
 }
 
@@ -680,10 +900,8 @@ fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
             }
         }
         WindowEvent::DragDrop(event) => {
-            if let (Some(quick_drop), Some(event)) =
-                (webview.try_state::<Arc<QuickDrop>>(), drag_event(event))
-            {
-                quick_drop.drag(event);
+            if let Some(quick_drop) = webview.try_state::<Arc<QuickDrop>>() {
+                take_drag(&quick_drop, event);
             }
         }
         WindowEvent::CloseRequested { api, .. } => {
@@ -731,6 +949,20 @@ pub fn run() {
         // the page any of their commands (S010 plan).
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // A tool's sample, by the file's id (S018-R8), off the window's
+        // thread.
+        .register_asynchronous_uri_scheme_protocol(sample::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let path = sample::id_of(request.uri().path())
+                    .and_then(|id| app.try_state::<Arc<QuickDrop>>()?.sample(id));
+                let range = request
+                    .headers()
+                    .get(tauri::http::header::RANGE)
+                    .and_then(|range| range.to_str().ok());
+                responder.respond(sample::answer(path.as_deref(), range));
+            });
+        })
         .setup(|app| {
             let local = app.path().app_local_data_dir()?;
             let dir = settings::settings_dir(std::env::var_os(settings::DIR_OVERRIDE), local);
@@ -759,6 +991,7 @@ pub fn run() {
             );
             app.manage(closing);
             app.manage(quick_drop);
+            app.manage(Arc::new(Recipes::new(dir.clone())));
             let settings = Settings::load(&dir);
             let kept = settings.window;
             // The title bar starts in the kept theme (S002-R10); this also
@@ -891,10 +1124,12 @@ mod tests {
             [
                 "media.convert",
                 "media.crop",
+                "media.edit",
                 "media.join",
                 "media.mute",
                 "media.probe",
-                "media.speed"
+                "media.speed",
+                "media.still"
             ]
         );
     }

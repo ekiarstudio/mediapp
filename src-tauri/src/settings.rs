@@ -130,14 +130,20 @@ impl Settings {
             map.insert("version".into(), VERSION.into());
         }
         let text = serde_json::to_string_pretty(&object).map_err(std::io::Error::other)?;
-        let temporary = dir.join(format!("{FILE_NAME}.tmp"));
-        {
-            let mut file = fs::File::create(&temporary)?;
-            file.write_all(text.as_bytes())?;
-            file.sync_all()?;
-        }
-        fs::rename(&temporary, dir.join(FILE_NAME))
+        write_whole(dir, FILE_NAME, &text)
     }
+}
+
+/// Writes a text file whole under another name, then gives it its own, so a
+/// crash never leaves half a file (S002-R20, S018-R27).
+pub fn write_whole(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    let temporary = dir.join(format!("{name}.tmp"));
+    {
+        let mut file = fs::File::create(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+    }
+    fs::rename(&temporary, dir.join(name))
 }
 
 /// Applies the interface's choices to the shared settings and writes the

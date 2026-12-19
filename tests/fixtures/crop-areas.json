@@ -1,0 +1,17 @@
+[
+  { "name": "free, whole", "crop": { "shape": "free", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [1920, 1080], "area": [0, 0, 1920, 1080] },
+  { "name": "free, same pixels back", "crop": { "shape": "free", "x": 0.315625, "y": 0.2962962962962963, "width": 0.3229166666666667, "height": 0.4074074074074074 }, "size": [1920, 1080], "area": [296, 100, 620, 440] },
+  { "name": "free, half the size", "crop": { "shape": "free", "x": 0.315625, "y": 0.2962962962962963, "width": 0.3229166666666667, "height": 0.4074074074074074 }, "size": [960, 540], "area": [148, 50, 310, 220] },
+  { "name": "free, moved inside", "crop": { "shape": "free", "x": 0.95, "y": 0.02, "width": 0.5, "height": 0.5 }, "size": [1920, 1080], "area": [960, 0, 960, 540] },
+  { "name": "free, never under 16", "crop": { "shape": "free", "x": 0.5, "y": 0.5, "width": 0.01, "height": 0.01 }, "size": [320, 180], "area": [152, 82, 16, 16] },
+  { "name": "free, odd picture", "crop": { "shape": "free", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [321, 181], "area": [0, 0, 320, 180] },
+  { "name": "1:1, largest, wide", "crop": { "shape": "1:1", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [320, 180], "area": [70, 0, 180, 180] },
+  { "name": "9:16, largest, wide", "crop": { "shape": "9:16", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [320, 180], "area": [110, 0, 100, 180] },
+  { "name": "16:9, largest, tall", "crop": { "shape": "16:9", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [90, 160], "area": [0, 56, 90, 50] },
+  { "name": "4:5, half, to the left", "crop": { "shape": "4:5", "x": 0.25, "y": 0.5, "width": 0.5, "height": 1 }, "size": [1920, 1080], "area": [264, 270, 432, 540] },
+  { "name": "4:5, half, on a tall one", "crop": { "shape": "4:5", "x": 0.25, "y": 0.5, "width": 0.5, "height": 1 }, "size": [1080, 1920], "area": [0, 624, 540, 674] },
+  { "name": "4:3, moved inside", "crop": { "shape": "4:3", "x": 1, "y": 1, "width": 1, "height": 1 }, "size": [1920, 1080], "area": [480, 0, 1440, 1080] },
+  { "name": "1:1, never under 16", "crop": { "shape": "1:1", "x": 0, "y": 0, "width": 0.01, "height": 1 }, "size": [320, 180], "area": [0, 0, 16, 16] },
+  { "name": "too small a picture", "crop": { "shape": "1:1", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [320, 14], "area": null },
+  { "name": "16:9 does not fit a thin picture", "crop": { "shape": "16:9", "x": 0.5, "y": 0.5, "width": 1, "height": 1 }, "size": [20, 400], "area": null }
+]

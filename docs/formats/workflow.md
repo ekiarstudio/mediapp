@@ -153,6 +153,11 @@ example is in the app's own layout, and the app's tests read it.
 }
 ```
 
+## Recipes
+
+A recipe of the app is a workflow of one step. Where recipes are kept, and
+the settings of their step, are in [recipes.md](recipes.md).
+
 ## Later versions
 
 The first spec that changes this format raises its version and adds the

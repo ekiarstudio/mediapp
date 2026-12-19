@@ -61,8 +61,8 @@ reader, language and four-look checks for that screen (article XI).
   run" belongs to spec 020.
 - **S002-R2** THE APP SHALL show a sidebar entry only when the feature it
   opens is available in the build (S000), and SHALL hide a group heading
-  that has no entry shown. With this spec and spec 010, the entries are
-  Quick Drop and Settings.
+  that has no entry shown. With this spec and specs 010 and 018, the
+  entries are Quick Drop, Tools, Library and Settings.
 - **S002-R3** WHEN the user chooses a sidebar entry, THE APP SHALL show that
   entry's screen, mark the entry as the current one, and leave the keyboard
   focus on the entry. A drag of files over the window brings Quick Drop
@@ -325,3 +325,5 @@ None. The question on Windows contrast themes was answered by the owners on
   snapped window reopens at its place before the snap (edge cases).
 - 2026-12-14: spec 010 adds Quick Drop: R2 and R3 amended, R16 removed
   (D-046).
+- 2026-12-18: R2 adds Tools and Library to the sidebar. Approved by the
+  owners with spec 018 (D-049).

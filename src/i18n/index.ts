@@ -46,7 +46,8 @@ export function fill(language: Language, key: TextKey, values: Record<string, st
 }
 
 /** The keys that have a form for one and a form for several: key.one, key.other. */
-export type PluralBase = 'quickDrop.reading' | 'quickDrop.filesRead' | 'quickDrop.actionsCount';
+export type PluralBase =
+  'quickDrop.reading' | 'quickDrop.filesRead' | 'quickDrop.actionsCount' | 'tools.run' | 'tile.steps';
 
 /** The text for this many, in its one or other form. */
 export function plural(

@@ -56,6 +56,9 @@
 //! protocol: its input is closed, and it is ended by force [`KILL_AFTER`]
 //! later and reaped before the step returns, so its unfinished files can be
 //! removed at once.
+//!
+//! [`StepContext::child_bytes`] is raw mode for a program whose output is one
+//! file in bytes, such as a picture, and not lines.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -63,7 +66,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -93,7 +96,17 @@ impl StepContext {
     /// app. Call it on the step's own thread, and run or drop the program
     /// before the step returns.
     pub fn child(&self, command: Command) -> Result<ChildProgram, StepError> {
-        ChildProgram::start(self.clone(), command)
+        ChildProgram::start(self.clone(), command, None)
+    }
+
+    /// Runs a program whose output is bytes, not lines, and gives them with
+    /// how it ended. A cancel ends it as in raw mode.
+    pub fn child_bytes(&self, command: Command) -> Result<(RawEnd, Vec<u8>), StepError> {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let child = ChildProgram::start(self.clone(), command, Some(Arc::clone(&bytes)))?;
+        let ended = child.run_raw(|_| {})?;
+        let bytes = std::mem::take(&mut *bytes.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok((ended, bytes))
     }
 }
 
@@ -145,7 +158,12 @@ impl fmt::Display for Ended {
 }
 
 impl ChildProgram {
-    fn start(cx: StepContext, mut command: Command) -> Result<ChildProgram, StepError> {
+    /// With `bytes`, the output is kept there instead of read as lines.
+    fn start(
+        cx: StepContext,
+        mut command: Command,
+        bytes: Option<Arc<Mutex<Vec<u8>>>>,
+    ) -> Result<ChildProgram, StepError> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -173,12 +191,20 @@ impl ChildProgram {
         let tail = Arc::clone(&errors);
         let readers = thread::Builder::new()
             .name("mediapp-child-output".into())
-            .spawn(move || read_lines(output, &sender))
+            .spawn(move || match bytes {
+                // The sender is dropped once every byte is kept, which is
+                // how the end of the output is seen.
+                Some(bytes) => {
+                    keep(output, &bytes, usize::MAX);
+                    drop(sender);
+                }
+                None => read_lines(output, &sender),
+            })
             .and_then(|_| {
                 thread::Builder::new()
                     .name("mediapp-child-errors".into())
                     .spawn(move || {
-                        read_tail(error_output, &tail);
+                        keep(error_output, &tail, ERROR_TAIL);
                         let _ = read_sender.send(());
                     })
             });
@@ -417,17 +443,17 @@ fn read_lines(output: impl Read, sender: &mpsc::Sender<String>) {
     }
 }
 
-/// Keeps the last part of the program's error output.
-fn read_tail(mut error_output: impl Read, tail: &Mutex<Vec<u8>>) {
-    let mut buffer = [0; 4096];
+/// Keeps the last `most` bytes of an output.
+fn keep(mut output: impl Read, tail: &Mutex<Vec<u8>>, most: usize) {
+    let mut buffer = [0; 16 * 1024];
     loop {
-        match error_output.read(&mut buffer) {
+        match output.read(&mut buffer) {
             Ok(0) | Err(_) => return,
             Ok(read) => {
                 let mut tail = tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 tail.extend_from_slice(&buffer[..read]);
-                if tail.len() > ERROR_TAIL {
-                    let extra = tail.len() - ERROR_TAIL;
+                if tail.len() > most {
+                    let extra = tail.len() - most;
                     tail.drain(..extra);
                 }
             }

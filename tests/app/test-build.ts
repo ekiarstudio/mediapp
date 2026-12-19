@@ -120,6 +120,17 @@ export function codecs(file: string): string[] {
   return result.stdout.split(/\r?\n/).filter(Boolean);
 }
 
+/** The length of a file in seconds, read by the pinned ffprobe. */
+export function duration(file: string): number {
+  const result = spawnSync(
+    join(pinnedBin, 'ffprobe.exe'),
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
+    { encoding: 'utf8' },
+  );
+  if (result.status !== 0) throw new Error(`ffprobe failed: ${result.stderr}`);
+  return Number(result.stdout.trim());
+}
+
 export function sha256(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }

@@ -24,7 +24,9 @@ pub use contract::{
 };
 pub use log::{CUT, LOG_FILE, LOG_LIMIT, Log, OLD_LOG_FILE, SECRET, TEXT_LIMIT};
 pub use mediapp_workflow as workflow;
-pub use output::{MAX_NUMBER, Output, OutputRequest, PART, SCRATCH, Scratch, clean_name};
+pub use output::{
+    MAX_NUMBER, Output, OutputRequest, PART, SCRATCH, Scratch, clean_name, proposed_name,
+};
 pub use queue::{
     BatchId, BatchRecord, BatchSummary, Config, Event, Failure, JobId, JobRecord, JobState, Limits,
     ProgressReport, Queue, RetryError, StepProgress, StepRecord, SubmitOptions, Submitted,

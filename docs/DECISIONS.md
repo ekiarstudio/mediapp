@@ -361,6 +361,29 @@ They chose:
 - Joining images asks only for the name, with one proposed; an exception to
   S000-R2 that follows S000's naming table.
 
+### D-049 · Tools, recipes and pins (2026-12-18)
+
+The owners approved spec 018 in chat, after one review by another model, with
+the changes it asks for in specs 000, 002, 003, 005, 010, 011, 012, 016 and
+017. They chose:
+- Four tools in the first version: Convert, Crop and trim, Speed and audio,
+  Animate. Trimming a video joins phase 1.
+- One sample on screen; the same steps run on every file added.
+- The preview is the original with the settings drawn over it. Videos the
+  system cannot play show still pictures; a light copy to play them was not
+  chosen for now.
+- Speeds from 0.1x to 10x; three qualities (High, Normal, Small file).
+- Recipes live in Library; four examples are pinned at first start; files
+  dropped on a pinned recipe run at once.
+
+### D-050 · Plan of spec 018 (2026-12-18)
+
+The owners approved the plan in chat, after one review by another model, and
+with it one change of the spec: converting a file to the format it already
+has runs when the quality is High or Small file (S018-R25). The steps of a
+tool are one capability that encodes once, so a recipe opened as a graph will
+show one node.
+
 ## Decided in principle, detail open
 
 ### D-007 · Open source (2026-12-13)

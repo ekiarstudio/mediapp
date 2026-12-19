@@ -21,16 +21,17 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use mediapp_engine::workflow::{Catalog, WorkflowError};
+use mediapp_engine::workflow::{Catalog, Workflow, WorkflowError};
 use mediapp_engine::{
     BatchId, JobId, JobRecord, JobState, Progress, ProgressReport, Queue, Reason, Registry,
     SubmitError, SubmitOptions, Value,
 };
+use mediapp_ffmpeg::{JOIN, Steps};
 use serde::Serialize;
 
 use super::actions::{self, ACTIONS};
 use super::cards::Outcome;
-use super::{CancelTarget, Notice, QuickDrop, Refusal, lossy_path, lossy_path_option};
+use super::{CancelTarget, Notice, QuickDrop, Refusal, State, lossy_path, lossy_path_option};
 
 /// The code of a refusal of the queue (S003-R5, S010-R21): the engine's
 /// reason code when no engine can run the conversion, else `refused` with
@@ -117,9 +118,44 @@ impl Slot {
     }
 }
 
+/// A file a recipe did not run on, with the reason's code (S018-R33).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotRun {
+    pub name: String,
+    #[serde(serialize_with = "lossy_path")]
+    pub path: PathBuf,
+    pub reason: &'static str,
+}
+
+/// What a batch is called and what is said about it besides its jobs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Label {
+    /// A card's action; `steps` for a tool and `recipe` for a recipe.
+    pub action: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Steps>,
+    /// The recipe's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<NotRun>,
+    /// True when the user picked a tile: the batch gets the focus
+    /// (S010-R37). Not for files dropped on one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub picked: bool,
+    /// The files that end before the end of the Trim (S018-R24).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ends_early: Vec<String>,
+    /// Why nothing ran at all, such as the engine's reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
+}
+
 struct Batch {
     id: u64,
-    action: &'static str,
+    label: Label,
     queue_batch: Option<BatchId>,
     /// The folder the user gave (R23).
     destination: Option<PathBuf>,
@@ -186,7 +222,8 @@ pub struct SlotView {
 #[serde(rename_all = "camelCase")]
 pub struct BatchView {
     pub id: u64,
-    pub action: &'static str,
+    #[serde(flatten)]
+    pub label: Label,
     /// How many slots' current jobs have ended, of how many (R27).
     pub ended: usize,
     pub total: usize,
@@ -267,7 +304,7 @@ impl Batches {
     fn batch_view(batch: &Batch) -> BatchView {
         BatchView {
             id: batch.id,
-            action: batch.action,
+            label: batch.label.clone(),
             ended: batch.slots.iter().filter(|slot| slot.ended()).count(),
             total: batch.slots.len(),
             slots: (0..batch.slots.len())
@@ -275,6 +312,11 @@ impl Batches {
                 .collect(),
             summary: batch.finished().then(|| batch.summary()),
         }
+    }
+
+    /// A batch just added.
+    fn view(&self, batch: u64) -> BatchView {
+        Batches::batch_view(&self.list[self.index(batch).expect("a batch of the list")])
     }
 
     /// Every batch, oldest first.
@@ -331,7 +373,7 @@ impl Batches {
     /// Adds a batch with one slot per job, in the order of its sources.
     fn add(
         &mut self,
-        action: &'static str,
+        label: Label,
         queue_batch: Option<BatchId>,
         jobs: Vec<(PathBuf, JobId)>,
     ) -> u64 {
@@ -356,7 +398,7 @@ impl Batches {
             .collect();
         self.list.push(Batch {
             id,
-            action,
+            label,
             queue_batch,
             destination: None,
             asking: Asking::None,
@@ -673,10 +715,11 @@ impl QuickDrop {
     pub fn pick(&self, action: &str, revision: u64, name: Option<&str>) -> Result<u64, Refusal> {
         let mut guard = self.state();
         let state = &mut *guard;
-        if state.listings > 0 || state.files.iter().any(|file| file.outcome().is_none()) {
+        let place = state.quick();
+        if place.reading() {
             return Err(Refusal::code("reading"));
         }
-        if revision != state.revision {
+        if revision != place.revision {
             return Err(Refusal::code("changed"));
         }
         let Some(action) = ACTIONS.iter().copied().find(|known| *known == action) else {
@@ -687,7 +730,7 @@ impl QuickDrop {
         if let Err(unavailable) = registry.available(capability) {
             return Err(Refusal::code(unavailable.code.name()));
         }
-        let mut sources: Vec<PathBuf> = state
+        let sources: Vec<PathBuf> = place
             .files
             .iter()
             .filter(|file| {
@@ -699,42 +742,73 @@ impl QuickDrop {
         if sources.len() < if join { 2 } else { 1 } {
             return Err(Refusal::code("changed"));
         }
+        let id = self.start_batch(
+            state,
+            &actions::workflow(action, name.unwrap_or_default()),
+            sources,
+            Label {
+                action,
+                ..Label::default()
+            },
+        )?;
+        state.quick().empty();
+        self.flush_outbox(state);
+        drop(guard);
+        self.wake();
+        Ok(id)
+    }
+
+    /// Submits a one-step workflow for these files and adds its batch. A
+    /// join makes one job of all of them, in the order of their names.
+    pub(crate) fn start_batch(
+        &self,
+        state: &mut State,
+        workflow: &Workflow,
+        mut sources: Vec<PathBuf>,
+        label: Label,
+    ) -> Result<u64, Refusal> {
+        let capability = workflow.steps[0].capability.as_str();
+        let join = capability == JOIN;
         if join {
             actions::sort_to_join(&mut sources);
         }
+        let input = workflow.inputs[0].id.clone();
         let submitted = self
             .queue
             .submit_workflow_with(
-                &actions::workflow(action, name.unwrap_or_default()),
-                BTreeMap::from([("source".to_owned(), Value::Files(sources.clone()))]),
+                workflow,
+                BTreeMap::from([(input, Value::Files(sources.clone()))]),
                 SubmitOptions::default(),
             )
-            .map_err(|error| refusal_of(&error, &registry, capability))?;
+            .map_err(|error| refusal_of(&error, &self.queue.registry(), capability))?;
         let jobs: Vec<JobId> = submitted.jobs.clone();
         if join {
             // One job, shown as its first image.
             sources.truncate(1);
         }
         let id = state.batches.add(
-            action,
+            label,
             submitted.batch,
             sources.into_iter().zip(jobs.clone()).collect(),
         );
-        let index = state.batches.index(id).expect("just added");
-        let added = Batches::batch_view(&state.batches.list[index]);
-        state.outbox.push(Notice::BatchAdded(added));
+        state
+            .outbox
+            .push(Notice::BatchAdded(Box::new(state.batches.view(id))));
         for job in jobs {
             state.batches.reconcile(&self.queue, job, &mut state.outbox);
         }
-        state.files.clear();
-        state.keys.clear();
-        state.revision += 1;
-        state.no_file_found = false;
-        state.waiting_dirty = true;
-        self.flush_outbox(state);
-        drop(guard);
-        self.wake();
         Ok(id)
+    }
+
+    /// Adds a batch in which nothing ran, to say why (S018-R33).
+    pub(crate) fn nothing_ran(&self, state: &mut State, label: Label) -> u64 {
+        let id = state.batches.add(label, None, Vec::new());
+        let index = state.batches.index(id).expect("just added");
+        state.batches.list[index].ended_sent = true;
+        state
+            .outbox
+            .push(Notice::BatchAdded(Box::new(state.batches.view(id))));
+        id
     }
 
     /// A queue event, applied to the batches.

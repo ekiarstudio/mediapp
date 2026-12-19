@@ -12,6 +12,12 @@ test('s002_r11_both_languages_have_the_same_texts', () => {
   }
 });
 
+test('s018_n4_every_text_in_both_languages', () => {
+  // The same places to fill in each text; its keys are checked above.
+  const places = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+  for (const [key, value] of Object.entries(en)) expect(places(es[key as keyof typeof es]), key).toEqual(places(value));
+});
+
 test('s002_r12_language_from_system', () => {
   expect(languageFromSystem(['es-ES', 'en'])).toBe('es');
   expect(languageFromSystem(['es-MX'])).toBe('es');

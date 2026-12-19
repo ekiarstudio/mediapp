@@ -46,7 +46,7 @@ The card follows S010: it says how many files it fits, starts one batch, asks no
 
 - A video that already has the shape: written with the same size, made even.
 - A video so narrow that nothing is left: the job fails.
-- A video with non-square pixels: cropped by its stored pixels.
+- A video with non-square pixels: cropped as it is shown.
 - Cancelled, source removed, no space, folder that cannot be written: as in
   S005-R7, S005-R8 and S010-R22.
 
@@ -70,3 +70,5 @@ None.
 
 - 2026-12-15: drafted. The owners approved specs 011 to 017 and their plan in
   advance, after one review by another model (D-048).
+- 2026-12-18: non-square pixels are cropped as shown. Approved by the
+  owners with spec 018 (D-049).

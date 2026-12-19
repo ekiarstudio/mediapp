@@ -9,6 +9,7 @@ use mediapp_engine::{OutputRequest, Progress, Reason, StepContext, StepError, St
 
 use crate::gif::{WHOLE_FRAMES, clear_between_frames};
 use crate::probe::{InputKind, MediaInfo};
+use crate::steps::Quality;
 use crate::{Programs, file_url, protect_input, space};
 
 /// The containers `media.convert` writes, by extension (S005-R5).
@@ -59,130 +60,176 @@ pub(crate) const PALETTE: &str = "split[seen][drawn];[seen]palettegen=stats_mode
 pub(crate) const OPUS_LAYOUTS: &str =
     "aformat=channel_layouts=mono|stereo|3.0|quad|5.0|5.1|6.1|7.1";
 
-/// The quality, encoders and muxer of a video format, for a file whose name
-/// ends in `.part`, so the muxer is named. Each format names its encoders
-/// (D-045), so an encoder no spec needs is never used. The colours are the
-/// ones every player reads, and the index comes first in MP4 and MOV
-/// (S012-R1 to R3).
-pub(crate) fn video_options(format: &str) -> &'static [&'static str] {
-    match format {
-        "mp4" => &[
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "20",
-            "-movflags",
-            "+faststart",
-            "-b:a",
-            "192k",
-            "-c:v",
-            "libx264",
-            "-c:a",
-            "aac",
-            "-f",
-            "mp4",
-        ],
-        "mov" => &[
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "20",
-            "-movflags",
-            "+faststart",
-            "-b:a",
-            "192k",
-            "-c:v",
-            "libx264",
-            "-c:a",
-            "aac",
-            "-f",
-            "mov",
-        ],
-        "mkv" => &[
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "20",
-            "-q:a",
-            "5",
-            "-c:v",
-            "libx264",
-            "-c:a",
-            "libvorbis",
-            "-f",
-            "matroska",
-        ],
-        "webm" => &[
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "31",
-            "-b:v",
-            "0",
-            "-row-mt",
-            "1",
-            "-cpu-used",
-            "4",
-            "-c:v",
-            "libvpx-vp9",
-            "-c:a",
-            "libopus",
-            "-f",
-            "webm",
-        ],
-        _ => unreachable!("the format is checked first"),
+/// The bits a second of one sound stream in AAC or Opus at a quality, in
+/// thousands; none leaves the encoder's own. Normal is what spec 012 has;
+/// the others follow the channels, never below or above it (S018-R37).
+fn sound_rate(codec: &str, quality: Quality, channels: u32) -> Option<u32> {
+    let channels = channels.max(1);
+    match (codec, quality) {
+        ("aac", Quality::High) => Some((128 * channels).max(192)),
+        ("aac", Quality::Small) => Some((48 * channels).min(192)),
+        (_, Quality::High) => Some(96 * channels),
+        (_, Quality::Normal) => None,
+        (_, Quality::Small) => Some(32 * channels),
     }
 }
 
-/// The filter that limits a video turned into an animation: at most `rate`
-/// frames a second and `side` pixels on its long side, never more than it
-/// has (S013-R1, R2).
-fn limited(info: &MediaInfo, rate: f64, side: u32) -> String {
-    let scale =
-        format!("scale=w='min({side},iw)':h='min({side},ih)':force_original_aspect_ratio=decrease");
-    let slow = info
-        .streams
-        .iter()
-        .filter(|stream| stream.kind == "video" && !stream.attached_picture)
-        .find_map(|stream| stream.frame_rate)
-        .is_some_and(|found| found <= rate);
-    if slow {
-        scale
-    } else {
-        format!("fps={rate},{scale}")
+/// The encoders, quality and muxer of a video format, for a file whose name
+/// ends in `.part`, so the muxer is named. Each format names its encoders
+/// (D-045), so an encoder no spec needs is never used. The colours are the
+/// ones every player reads, and the index comes first in MP4 and MOV
+/// (S012-R1 to R3). `info` gives the channels of each sound stream.
+pub(crate) fn video_options(
+    format: &str,
+    quality: Quality,
+    info: Option<&MediaInfo>,
+) -> Vec<String> {
+    let pick = |high: &str, normal: &str, small: &str| match quality {
+        Quality::High => high.to_owned(),
+        Quality::Normal => normal.to_owned(),
+        Quality::Small => small.to_owned(),
+    };
+    let mut options: Vec<String> = ["-pix_fmt", "yuv420p", "-crf"].map(String::from).into();
+    let mut add = |more: &[&str]| options.extend(more.iter().map(|option| (*option).to_owned()));
+    let sound = match format {
+        "webm" => {
+            add(&[&pick("24", "31", "40"), "-b:v", "0", "-row-mt", "1"]);
+            add(&["-cpu-used", "4", "-c:v", "libvpx-vp9", "-c:a", "libopus"]);
+            add(&["-f", "webm"]);
+            Some("opus")
+        }
+        "mkv" => {
+            add(&[&pick("16", "20", "26"), "-q:a", &pick("7", "5", "2")]);
+            add(&["-c:v", "libx264", "-c:a", "libvorbis", "-f", "matroska"]);
+            None
+        }
+        "mp4" | "mov" => {
+            add(&[&pick("16", "20", "26"), "-movflags", "+faststart"]);
+            if quality == Quality::Normal {
+                add(&["-b:a", "192k"]);
+            }
+            add(&["-c:v", "libx264", "-c:a", "aac", "-f", format]);
+            Some("aac")
+        }
+        _ => unreachable!("the format is checked first"),
+    };
+    if let (Some(codec), Some(info)) = (sound, info) {
+        let streams = info.streams.iter().filter(|stream| stream.kind == "audio");
+        for (at, stream) in streams.enumerate() {
+            if let Some(rate) = sound_rate(codec, quality, stream.channels.unwrap_or(2)) {
+                add(&[&format!("-b:a:{at}"), &format!("{rate}k")]);
+            }
+        }
+    }
+    options
+}
+
+/// How a run looks at the file before writing the format: the filters of the
+/// steps of spec 018, and what "Convert to" was told. The default is a plain
+/// conversion (specs 011 to 013).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Look {
+    /// Filters of the picture and of the sound, before the format's own.
+    pub(crate) picture: Vec<String>,
+    pub(crate) sound: Vec<String>,
+    pub(crate) mute: bool,
+    /// Only the first picture stream is written.
+    pub(crate) first_picture: bool,
+    pub(crate) quality: Quality,
+    /// Frames a second and long side of a video made an animation.
+    pub(crate) rate: Option<f64>,
+    pub(crate) side: Option<u32>,
+    /// The filters above already set the rate.
+    pub(crate) rate_set: bool,
+}
+
+impl Look {
+    /// The most frames a second of a video made an animation (S013-R1, R2,
+    /// S018-R17).
+    pub(crate) fn animation_rate(&self, format: &str) -> f64 {
+        self.rate
+            .unwrap_or(if format == "gif" { 15.0 } else { 20.0 })
+    }
+
+    /// The filters that limit a video turned into an animation: its rate and
+    /// its long side, never more than it has.
+    fn limits(&self, info: &MediaInfo, format: &str) -> Vec<String> {
+        let side = self.side.unwrap_or(if format == "gif" { 640 } else { 800 });
+        let rate = self.animation_rate(format);
+        let slow = info
+            .pictures()
+            .find_map(|stream| stream.frame_rate)
+            .is_some_and(|found| found <= rate);
+        let mut filters = Vec::new();
+        if !slow && !self.rate_set {
+            filters.push(format!("fps={rate}"));
+        }
+        filters.push(format!(
+            "scale=w='min({side},iw)':h='min({side},ih)':force_original_aspect_ratio=decrease"
+        ));
+        filters
     }
 }
 
 /// The options that write a format into a file whose name ends in `.part`.
-fn format_options(info: &MediaInfo, kind: InputKind, format: &str) -> Vec<String> {
+pub(crate) fn format_options(
+    info: &MediaInfo,
+    kind: InputKind,
+    format: &str,
+    look: &Look,
+) -> Vec<String> {
     let mut options: Vec<String> = Vec::new();
     let mut add = |more: &[&str]| options.extend(more.iter().map(|option| (*option).to_owned()));
+    let mut picture = look.picture.clone();
     // A picture that may hold transparency.
     let clear = matches!(kind, InputKind::Image | InputKind::Animation);
     if matches!(format, "mp4" | "webm" | "mov" | "mkv") {
         // Every picture stream that is not an attached cover, and every
         // sound stream; subtitles, data and attachments are left out.
-        add(&["-map", "0:V?", "-map", "0:a?"]);
+        let pictures = if look.first_picture { "0:V:0" } else { "0:V?" };
+        add(&["-map", pictures]);
+        if !look.mute {
+            add(&["-map", "0:a?"]);
+        }
         if clear {
-            add(&["-vf", &format!("{ON_WHITE},{EVEN}")]);
-        } else if kind != InputKind::Audio {
-            add(&["-vf", EVEN]);
+            picture.push(ON_WHITE.to_owned());
         }
-        if format == "webm" && info.streams.iter().any(|stream| stream.kind == "audio") {
-            add(&["-af", OPUS_LAYOUTS]);
+        if kind != InputKind::Audio {
+            picture.push(EVEN.to_owned());
+            add(&["-vf", &picture.join(",")]);
         }
-        add(video_options(format));
+        if look.mute {
+            add(&["-an"]);
+        } else {
+            let mut sound = look.sound.clone();
+            if format == "webm" {
+                sound.push(OPUS_LAYOUTS.to_owned());
+            }
+            if info.has_sound() && !sound.is_empty() {
+                add(&["-af", &sound.join(",")]);
+            }
+        }
+        options.extend(video_options(
+            format,
+            look.quality,
+            (!look.mute).then_some(info),
+        ));
         return options;
     }
     // One picture stream; no sound in a picture format.
     add(&["-map", "0:V:0", "-an"]);
+    let pick = |high: &'static str, normal: &'static str, small: &'static str| match look.quality {
+        Quality::High => high,
+        Quality::Normal => normal,
+        Quality::Small => small,
+    };
     match format {
         "gif" => {
-            let filter = match kind {
-                InputKind::Video => format!("{},{PALETTE}", limited(info, 15.0, 640)),
-                _ => PALETTE.to_owned(),
-            };
-            add(&["-vf", &filter, "-loop", "0"]);
+            if kind == InputKind::Video {
+                picture.extend(look.limits(info, format));
+            }
+            picture.push(PALETTE.to_owned());
+            add(&["-vf", &picture.join(","), "-loop", "0"]);
             if kind != InputKind::Video {
                 add(&WHOLE_FRAMES);
             }
@@ -190,41 +237,54 @@ fn format_options(info: &MediaInfo, kind: InputKind, format: &str) -> Vec<String
         }
         "webp" => {
             if kind == InputKind::Video {
-                add(&["-vf", &limited(info, 20.0, 800)]);
+                picture.extend(look.limits(info, format));
             }
-            let quality = if kind == InputKind::Image { "90" } else { "75" };
-            add(&[
-                "-quality",
-                quality,
-                "-loop",
-                "0",
-                "-c:v",
-                "libwebp_anim",
-                "-f",
-                "webp",
-            ]);
+            if !picture.is_empty() {
+                add(&["-vf", &picture.join(",")]);
+            }
+            let quality = if kind == InputKind::Image {
+                pick("95", "90", "70")
+            } else {
+                pick("90", "75", "50")
+            };
+            add(&["-quality", quality, "-loop", "0"]);
+            add(&["-c:v", "libwebp_anim", "-f", "webp"]);
         }
         // The first frame, written to the one file named.
-        "png" => add(&[
-            "-frames:v",
-            "1",
-            "-update",
-            "1",
-            "-c:v",
-            "png",
-            "-f",
-            "image2",
-        ]),
+        "png" => {
+            if !picture.is_empty() {
+                add(&["-vf", &picture.join(",")]);
+            }
+            add(&["-frames:v", "1", "-update", "1"]);
+            add(&["-c:v", "png", "-f", "image2"]);
+        }
         "jpg" => {
-            add(&["-frames:v", "1", "-update", "1", "-q:v", "2"]);
+            add(&["-frames:v", "1", "-update", "1"]);
+            if look.quality == Quality::High {
+                // The encoder goes no finer than 2 unless it is told.
+                add(&["-qmin", "1"]);
+            }
+            add(&["-q:v", pick("1", "2", "6")]);
             if clear {
-                add(&["-vf", ON_WHITE]);
+                picture.push(ON_WHITE.to_owned());
+            }
+            if !picture.is_empty() {
+                add(&["-vf", &picture.join(",")]);
             }
             add(&["-c:v", "mjpeg", "-f", "image2"]);
         }
         _ => unreachable!("the format is checked first"),
     }
     options
+}
+
+/// What a finished GIF still needs when it was not made of a video: its
+/// frames marked to be cleared, since they may hold transparency.
+pub(crate) fn finish_gif(kind: InputKind, format: &str, part: &Path) -> Result<(), StepError> {
+    if format == "gif" && kind != InputKind::Video {
+        clear_between_frames(part)?;
+    }
+    Ok(())
 }
 
 /// The arguments FFmpeg is run with to convert `input` into `part`.
@@ -240,7 +300,7 @@ pub fn arguments(
         input,
         info.read_as_image_sequence(),
         &[],
-        &format_options(info, kind, format),
+        &format_options(info, kind, format, &Look::default()),
         part,
         threads,
     )
@@ -394,10 +454,7 @@ pub fn run(
     write(step, cx, &OutputRequest::new(format), |part| {
         let args = arguments(input, &info, kind, format, part, threads);
         encode(programs, args, info.duration, input, part, cx, &|done| done)?;
-        if format == "gif" && kind != InputKind::Video {
-            clear_between_frames(part)?;
-        }
-        Ok(())
+        finish_gif(kind, format, part)
     })
 }
 

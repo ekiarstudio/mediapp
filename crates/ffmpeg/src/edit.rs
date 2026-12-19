@@ -1,41 +1,157 @@
-//! Changing a video and keeping its format: speed, mute and crop (specs 014
-//! to 016).
+//! The steps of spec 018 on one file, in one run of FFmpeg, so that its
+//! picture and its sound are encoded at most once; and the one-step actions
+//! of Quick Drop's cards (specs 014 to 016), which take the same path.
 
 use std::path::{Path, PathBuf};
 
 use mediapp_engine::{OutputRequest, Reason, StepContext, StepError, StepRun};
 
-use crate::convert::{EVEN, OPUS_LAYOUTS, encode, run_arguments, video_options, write};
-use crate::{CROP, MUTE, MediaInfo, Programs, SPEED};
+use crate::convert::{Look, encode, format_options, run_arguments, write};
+use crate::steps::{Crop, Steps, length, moves, own_format, picture_rate};
+use crate::{CROP, EDIT, MUTE, MediaInfo, Misfit, Programs, SPEED};
 
-/// The shapes a video is cropped to (S016-R1).
+/// The shapes a card crops a video to (S016-R1).
 pub const RATIOS: [&str; 3] = ["1:1", "9:16", "16:9"];
 
-/// The video format the file is already in, by its extension and its
-/// container together, when the app can write it.
-pub fn own_format(info: &MediaInfo, path: &Path) -> Option<&'static str> {
-    let extension = path.extension()?.to_string_lossy().to_lowercase();
-    let container = info.container.as_str();
-    match extension.as_str() {
-        "mp4" if container == "mov,mp4,m4a,3gp,3g2,mj2" => Some("mp4"),
-        "mov" if container == "mov,mp4,m4a,3gp,3g2,mj2" => Some("mov"),
-        "mkv" if container == "matroska,webm" => Some("mkv"),
-        "webm" if container == "matroska,webm" => Some("webm"),
-        _ => None,
+fn refused(text: impl Into<String>) -> StepError {
+    StepError::new(Reason::Other, text)
+}
+
+/// The steps a step run asks for: those of `media.edit`, or the one of a
+/// card's action.
+fn steps_of(step: &StepRun) -> Result<Steps, StepError> {
+    let none = Steps::default();
+    Ok(match step.capability.as_str() {
+        EDIT => Steps::from_settings(&step.settings).map_err(refused)?,
+        SPEED => Steps {
+            speed: Some(step.number("speed").unwrap_or(2.0)),
+            ..none
+        },
+        MUTE => Steps { mute: true, ..none },
+        CROP => Steps {
+            crop: Some(Crop::largest(
+                step.text("ratio").ok_or_else(|| refused("no such shape"))?,
+            )),
+            ..none
+        },
+        other => return Err(refused(format!("not an edit: {other}"))),
+    })
+}
+
+/// FFmpeg's sound filters for a speed, the pitch kept: one `atempo` goes no
+/// lower than half, so slower speeds take several (S014-R3, S018-R15).
+fn tempo(speed: f64) -> Vec<String> {
+    let mut left = speed;
+    let mut filters = Vec::new();
+    while left < 0.5 {
+        filters.push("atempo=0.5".to_owned());
+        left /= 0.5;
     }
+    if left != 1.0 || filters.is_empty() {
+        filters.push(format!("atempo={left}"));
+    }
+    filters
 }
 
-/// The filter that keeps the largest centred area of a shape, with even
-/// sides (S016-R2). FFmpeg turns a marked picture upright before it (R4).
-fn crop_filter(ratio: &str) -> Option<String> {
-    let (across, down) = ratio.split_once(':')?;
-    let (across, down): (u32, u32) = (across.parse().ok()?, down.parse().ok()?);
-    Some(format!(
-        "crop='trunc(min(iw,ih*{across}/{down})/2)*2':'trunc(min(ih,iw*{down}/{across})/2)*2'"
-    ))
+/// How the run looks at the file: what to read of it, and the filters of the
+/// Trim, the Crop and the Speed, before those of the format.
+fn look(
+    steps: &Steps,
+    info: &MediaInfo,
+    format: &str,
+    moving: bool,
+) -> Result<(Vec<String>, Look), StepError> {
+    let mut reading = Vec::new();
+    let mut look = Look {
+        mute: steps.mute,
+        ..Look::default()
+    };
+    if let Some(convert) = &steps.convert {
+        look.quality = convert.quality;
+        look.rate = convert.rate;
+        look.side = convert.side;
+    }
+    if let Some(crop) = &steps.crop {
+        let (width, height) = info
+            .shown_size()
+            .ok_or_else(|| refused("the picture has no size"))?;
+        let area = crop
+            .area(width, height)
+            .ok_or_else(|| refused("the picture is too small to crop"))?;
+        // The area is of the picture as shown, with square pixels; FFmpeg
+        // turns a marked picture upright before the first filter (S016-R4).
+        if info.pictures().any(|stream| stream.pixel_shape.is_some()) {
+            look.picture.push(format!("scale={width}:{height}"));
+            look.picture.push("setsar=1".into());
+        }
+        look.picture.push(format!(
+            "crop={}:{}:{}:{}",
+            area.width, area.height, area.x, area.y
+        ));
+        // One area is for one picture: another may be smaller than it.
+        look.first_picture = true;
+    }
+    if !moving {
+        return Ok((reading, look));
+    }
+
+    let speed = steps.speed.unwrap_or(1.0);
+    let mut rate = picture_rate(info);
+    if matches!(format, "gif" | "webp") && (steps.trim.is_some() || steps.speed.is_some()) {
+        // The animation's own limit, so that the pictures are chosen once.
+        rate = rate.map(|rate| rate.min(look.animation_rate(format)));
+    }
+    // The pictures written, when the length of the result is known.
+    let mut pictures = None;
+    if let Some(trim) = &steps.trim {
+        let from = trim.start + info.start.unwrap_or(0.0);
+        reading.extend(["-ss".to_owned(), format!("{from:.6}")]);
+        let kept = steps.kept(info);
+        // To the end of a file of unknown length, everything is read.
+        if let Some(kept) = kept {
+            reading.extend(["-t".to_owned(), format!("{kept:.6}")]);
+        }
+        pictures = kept
+            .zip(rate)
+            .map(|(kept, rate)| (kept / speed * rate).round().max(1.0));
+        // The first picture stands from the very start: a cut between two
+        // pictures would otherwise leave a gap, ten times longer at 0.1x.
+        look.picture
+            .push(format!("setpts='if(eq(N,0),0,PTS/{speed})'"));
+    } else if steps.speed.is_some() {
+        look.picture.push(format!("setpts=PTS/{speed}"));
+    }
+    if (steps.trim.is_some() || steps.speed.is_some())
+        && let Some(rate) = rate
+    {
+        // Faster, the same pictures would come at a higher rate
+        // (S014-R6); slower, the last one would be cut short.
+        look.picture.push(format!("fps={rate}"));
+        look.rate_set = true;
+    }
+    if steps.trim.is_some() {
+        // Sound that begins after the picture keeps its place.
+        look.sound.push("aresample=async=1:first_pts=0".into());
+    }
+    if steps.speed.is_some() {
+        look.sound.extend(tempo(speed));
+    }
+    if let Some((count, rate)) = pictures.zip(rate) {
+        // Both end at the same time, the last picture or silence filling
+        // what one of them lacks (S018-R12).
+        look.picture.push("tpad=stop_mode=clone:stop=-1".to_owned());
+        look.picture.push(format!("trim=end_frame={count}"));
+        look.sound.push("apad".into());
+        look.sound.push(format!("atrim=end={:.6}", count / rate));
+    }
+    Ok((reading, look))
 }
 
-/// Runs one `media.speed`, `media.mute` or `media.crop` step.
+fn misfit(why: Misfit) -> StepError {
+    refused(format!("the steps do not fit the file: {why:?}"))
+}
+
+/// Runs one `media.edit`, `media.speed`, `media.mute` or `media.crop` step.
 pub fn run(
     programs: &Programs,
     threads: usize,
@@ -43,87 +159,78 @@ pub fn run(
     cx: &StepContext,
     input: &Path,
 ) -> Result<PathBuf, StepError> {
-    let refused = |text: &str| StepError::new(Reason::Other, text.to_owned());
     let info = crate::probe::probe(programs, input, cx)?;
-    let pictures: Vec<_> = info
-        .streams
-        .iter()
-        .filter(|stream| stream.kind == "video" && !stream.attached_picture)
-        .collect();
-    if pictures.is_empty() {
+    let steps = steps_of(step)?;
+    if step.capability == EDIT {
+        // The app has asked the same before; the file may have changed.
+        if steps.join.is_some() {
+            return Err(refused("a join is not an edit"));
+        }
+        steps.fit(&info, input).map_err(misfit)?;
+    } else if info.pictures().next().is_none() {
         return Err(refused("the file holds no video"));
     }
-    let sound = info.streams.iter().any(|stream| stream.kind == "audio");
+    let kind = info
+        .kind()
+        .ok_or_else(|| refused("the file holds no picture or sound"))?;
     let own = own_format(&info, input);
-    let format = own.unwrap_or("mp4");
-    let mut duration = info.duration;
-    let mut options: Vec<String> = vec!["-map".into(), "0:V".into()];
-    let suffix;
-    match step.capability.as_str() {
-        SPEED => {
-            let speed = step.number("speed").unwrap_or(2.0);
-            suffix = format!("speed_{speed}x");
-            duration = duration.map(|seconds| seconds / speed);
-            let mut filter = format!("setpts=PTS/{speed}");
-            // Faster, the same pictures would come at a higher rate (S014-R6).
-            let rate = pictures.iter().find_map(|stream| stream.frame_rate);
-            if let (true, Some(rate)) = (speed > 1.0, rate) {
-                filter.push_str(&format!(",fps={rate}"));
-            }
-            options.extend(["-vf".into(), format!("{filter},{EVEN}")]);
-            if sound {
-                // Keeps the pitch (S014-R3).
-                options.extend(["-map", "0:a", "-af"].map(String::from));
-                options.push(if format == "webm" {
-                    format!("atempo={speed},{OPUS_LAYOUTS}")
-                } else {
-                    format!("atempo={speed}")
-                });
-            }
-            options.extend(video_options(format).iter().map(|option| (*option).into()));
+    let format = steps.format(&info, input);
+    let suffix = steps.suffix();
+    let request = OutputRequest::new(&format).suffix(&suffix);
+
+    // When the sound is all that goes, the picture is copied (S015-R3).
+    let only_mute = steps.mute
+        && own == Some(format.as_str())
+        && steps.edits_picture(&info) == Some(false)
+        && steps
+            .convert
+            .as_ref()
+            .is_none_or(|convert| convert.quality == crate::Quality::Normal);
+    let (reading, options) = if only_mute {
+        let muxer = if format == "mkv" { "matroska" } else { &format };
+        let mut options: Vec<String> = ["-map", "0:V", "-c", "copy", "-an", "-f", muxer]
+            .map(String::from)
+            .into();
+        if matches!(format.as_str(), "mp4" | "mov") {
+            options.extend(["-movflags", "+faststart"].map(String::from));
         }
-        MUTE => {
-            suffix = "muted".to_owned();
-            if own.is_some() {
-                let muxer = if format == "mkv" { "matroska" } else { format };
-                options.extend(["-c", "copy", "-an", "-f", muxer].map(String::from));
-                if matches!(format, "mp4" | "mov") {
-                    options.extend(["-movflags", "+faststart"].map(String::from));
-                }
-            } else {
-                options.extend(["-an", "-vf", EVEN].map(String::from));
-                options.extend(video_options(format).iter().map(|option| (*option).into()));
-            }
-        }
-        CROP => {
-            suffix = "crop".to_owned();
-            let filter = step
-                .text("ratio")
-                .and_then(crop_filter)
-                .ok_or_else(|| refused("no such shape"))?;
-            options.extend(["-map", "0:a?", "-vf"].map(String::from));
-            options.push(filter);
-            if sound && format == "webm" {
-                options.extend(["-af", OPUS_LAYOUTS].map(String::from));
-            }
-            options.extend(video_options(format).iter().map(|option| (*option).into()));
-        }
-        other => return Err(refused(&format!("not an edit: {other}"))),
+        (Vec::new(), options)
+    } else {
+        let moving = step.capability != EDIT || moves(&info);
+        let (reading, look) = look(&steps, &info, &format, moving)?;
+        (reading, format_options(&info, kind, &format, &look))
+    };
+    let duration = steps
+        .kept(&info)
+        .or_else(|| length(&info))
+        .map(|kept| kept / steps.speed.unwrap_or(1.0));
+    write(step, cx, &request, |part| {
+        let args = run_arguments(
+            input,
+            info.read_as_image_sequence(),
+            &reading,
+            &options,
+            part,
+            threads,
+        );
+        encode(programs, args, duration, input, part, cx, &|done| done)?;
+        crate::convert::finish_gif(kind, &format, part)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn s018_r15_slow_speeds_take_several_filters() {
+        assert_eq!(tempo(2.0), ["atempo=2"]);
+        assert_eq!(tempo(0.5), ["atempo=0.5"]);
+        assert_eq!(tempo(0.25), ["atempo=0.5", "atempo=0.5"]);
+        assert_eq!(
+            tempo(0.1),
+            ["atempo=0.5", "atempo=0.5", "atempo=0.5", "atempo=0.8"]
+        );
+        assert_eq!(tempo(1.0), ["atempo=1"]);
     }
-    write(
-        step,
-        cx,
-        &OutputRequest::new(format).suffix(&suffix),
-        |part| {
-            let args = run_arguments(
-                input,
-                info.read_as_image_sequence(),
-                &[],
-                &options,
-                part,
-                threads,
-            );
-            encode(programs, args, duration, input, part, cx, &|done| done)
-        },
-    )
 }

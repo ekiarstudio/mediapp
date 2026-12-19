@@ -75,7 +75,8 @@ cleanly. Each phase 1 action then adds only its own settings.
   before any file is created, with the reason "other" and the text
   "unsupported conversion". Streams other than video and audio are left out;
   sizes are made even where the codec needs it. Each phase 1 spec adds its
-  own settings.
+  own settings; spec 018 adds trim, the free crop, speeds from 0.1 to 10,
+  the quality, and the size and rate of animations.
 - **S005-R6** WHILE FFmpeg runs, THE APP SHALL report progress as the share
   of the input's duration already written, or "working" when the duration is
   unknown (S003-R14).
@@ -150,3 +151,5 @@ None.
 - 2026-12-14: drafted. The owners chose a GPL build with x264 and x265, a
   pinned third-party build checked by hash, and approved this spec in
   advance, after one review (D-044).
+- 2026-12-18: R5 names the settings of spec 018. Approved by the
+  owners with spec 018 (D-049).

@@ -35,7 +35,9 @@ use mediapp_ffmpeg::{CONVERT, MediaInfo, PROBE};
 
 use super::actions;
 use super::cards::{self, Outcome};
+use super::place::{Files, Place, PlaceId};
 use super::taking::{self, Taken};
+use super::tools::DROP_WAIT;
 use super::{Message, Notice, OpenFile, QuickDrop, State, Waiting, WithoutCard};
 
 /// The stack each reading thread reserves; it is not used up front.
@@ -47,6 +49,8 @@ pub(crate) struct WaitingFile {
     pub(crate) path: PathBuf,
     pub(crate) key: OsString,
     pub(crate) state: FileState,
+    /// What the probe read of it, when it read it.
+    pub(crate) info: Option<Arc<MediaInfo>>,
     /// Since when it has waited for a reader past the cap of abandoned
     /// readers; it cannot be read once it has waited the timeout (R13).
     pub(crate) held_since: Option<Instant>,
@@ -74,9 +78,10 @@ impl WaitingFile {
 /// A reading thread's answer: what was found, or the reason reading is not
 /// available now.
 pub(crate) struct Answer {
+    place: PlaceId,
     generation: u64,
     id: u64,
-    outcome: Result<Outcome, UnavailableCode>,
+    outcome: Result<(Outcome, Option<MediaInfo>), UnavailableCode>,
 }
 
 /// Reads one file: opened first, then given to the engine. A file the
@@ -92,9 +97,9 @@ fn read_one(
     open_file: &OpenFile,
     path: &Path,
     cx: &StepContext,
-) -> Result<Outcome, UnavailableCode> {
+) -> Result<(Outcome, Option<MediaInfo>), UnavailableCode> {
     if open_file(path).is_err() {
-        return Ok(Outcome::CannotRead);
+        return Ok((Outcome::CannotRead, None));
     }
     let step = StepRun {
         step: "read".into(),
@@ -108,13 +113,15 @@ fn read_one(
     match engine.run(&step, cx) {
         Ok(outputs) => Ok(match outputs.get("info") {
             Some(Value::Text(json)) => serde_json::from_str::<MediaInfo>(json)
-                .map_or(Outcome::NotUsable, |info| Outcome::of(&info, path)),
-            _ => Outcome::NotUsable,
+                .map_or((Outcome::NotUsable, None), |info| {
+                    (Outcome::of(&info, path), Some(info))
+                }),
+            _ => (Outcome::NotUsable, None),
         }),
         Err(error) if matches!(error.reason, Reason::EngineStopped | Reason::Other) => {
             Err(UnavailableCode::CannotRun)
         }
-        Err(_) => Ok(Outcome::NotUsable),
+        Err(_) => Ok((Outcome::NotUsable, None)),
     }
 }
 
@@ -142,6 +149,7 @@ fn spawn_reader(
     cx: StepContext,
     answers: Sender<Message>,
     readers: &Arc<AtomicUsize>,
+    place: PlaceId,
     generation: u64,
     id: u64,
 ) -> bool {
@@ -156,6 +164,7 @@ fn spawn_reader(
             // No longer counted before the answer wakes the coordinator.
             drop(live);
             let _ = answers.send(Message::Answer(Answer {
+                place,
                 generation,
                 id,
                 outcome,
@@ -164,7 +173,7 @@ fn spawn_reader(
         .is_ok()
 }
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
         .into_owned()
@@ -174,19 +183,23 @@ impl QuickDrop {
     /// Adds a chunk of a take, unless Stop or Clear came since the take
     /// began. Each file is taken once (R7); a folder that could not be
     /// listed is a file that cannot be read (R9).
-    pub(crate) fn add_taken(&self, generation: u64, chunk: Vec<Taken>) {
-        let mut state = self.state();
-        if state.generation != generation {
+    pub(crate) fn add_taken(&self, id: PlaceId, generation: u64, chunk: Vec<Taken>) {
+        let mut guard = self.state();
+        let state = &mut *guard;
+        let Some(place) = state.places.get_mut(&id) else {
+            return;
+        };
+        if place.generation != generation {
             return;
         }
-        let new = taking::keep_new(&mut state.keys, chunk);
+        let new = taking::keep_new(&mut place.keys, chunk);
         if new.is_empty() {
             return;
         }
         for taken in new {
             let id = state.next_file;
             state.next_file += 1;
-            state.files.push(WaitingFile {
+            place.files.push(WaitingFile {
                 id,
                 path: taken.path,
                 key: taken.key,
@@ -195,12 +208,13 @@ impl QuickDrop {
                 } else {
                     FileState::Queued
                 },
+                info: None,
                 held_since: None,
             });
         }
-        state.revision += 1;
-        state.waiting_dirty = true;
-        drop(state);
+        place.revision += 1;
+        place.dirty = true;
+        drop(guard);
         self.wake();
     }
 
@@ -208,33 +222,29 @@ impl QuickDrop {
     /// and its key with it, so a later drop can add it again; the files
     /// already read stay (R12, as amended).
     pub fn stop_reading(&self) {
-        let mut state = self.state();
-        stop_unread(&mut state);
-        state.generation += 1;
-        state.listings = 0;
-        state.reading_unavailable = None;
-        state.reading_failed = false;
-        state.engine_wait_since = None;
-        drop(state);
+        self.stop_reading_in(PlaceId::QuickDrop);
+    }
+
+    /// Like [`QuickDrop::stop_reading`], for any place.
+    pub fn stop_reading_in(&self, id: PlaceId) {
+        if let Some(place) = self.state().place(id) {
+            place.stop_unread();
+        }
         self.wake();
     }
 
     /// Stops the reading and forgets every waiting file; nothing on disk is
     /// touched (R15).
     pub fn clear_waiting(&self) {
-        let mut state = self.state();
-        stop_unread(&mut state);
-        state.generation += 1;
-        state.listings = 0;
-        state.files.clear();
-        state.keys.clear();
-        state.no_file_found = false;
-        state.reading_unavailable = None;
-        state.reading_failed = false;
-        state.engine_wait_since = None;
-        state.revision += 1;
-        state.waiting_dirty = true;
-        drop(state);
+        self.clear_place(PlaceId::QuickDrop);
+    }
+
+    /// Like [`QuickDrop::clear_waiting`], for any place.
+    pub fn clear_place(&self, id: PlaceId) {
+        if let Some(place) = self.state().place(id) {
+            place.stop_unread();
+            place.empty();
+        }
         self.wake();
     }
 
@@ -244,22 +254,26 @@ impl QuickDrop {
         let mut guard = self.state();
         let state = &mut *guard;
         for answer in answers {
-            if answer.generation != state.generation {
+            let Some(place) = state.places.get_mut(&answer.place) else {
+                continue;
+            };
+            if answer.generation != place.generation {
                 continue;
             }
-            let Some(file) = state.files.iter_mut().find(|file| file.id == answer.id) else {
+            let Some(file) = place.files.iter_mut().find(|file| file.id == answer.id) else {
                 continue;
             };
             if !matches!(file.state, FileState::Reading { .. }) {
                 continue;
             }
-            state.waiting_dirty = true;
+            place.dirty = true;
             match answer.outcome {
-                Ok(outcome) => {
+                Ok((outcome, info)) => {
                     file.state = FileState::Read(outcome);
+                    file.info = info.map(Arc::new);
                     // The program runs again: its reason is no longer shown.
-                    if std::mem::take(&mut state.reading_failed) {
-                        state.reading_unavailable = None;
+                    if std::mem::take(&mut place.reading_failed) {
+                        place.reading_unavailable = None;
                     }
                 }
                 // Its program stopped or did not start: the file waits
@@ -268,9 +282,9 @@ impl QuickDrop {
                 Err(code) => {
                     file.state = FileState::Queued;
                     file.held_since = None;
-                    state.reading_failed = true;
-                    state.reading_unavailable = Some(code);
-                    state.next_engine_ask = now + self.config.engine_retry;
+                    place.reading_failed = true;
+                    place.reading_unavailable = Some(code);
+                    place.next_engine_ask = now + self.config.engine_retry;
                 }
             }
         }
@@ -278,27 +292,42 @@ impl QuickDrop {
         // and its place freed (R13). So is a file that waited the timeout
         // for a reader past the cap of abandoned readers.
         let timeout = self.config.timeout;
-        for file in &mut state.files {
-            let late = |since: &Instant| now.saturating_duration_since(*since) >= timeout;
-            match &file.state {
-                FileState::Reading { started, stop } if late(started) => stop.stop(),
-                FileState::Queued if file.held_since.as_ref().is_some_and(late) => {}
-                _ => continue,
+        for place in state.places.values_mut() {
+            for file in &mut place.files {
+                let late = |since: &Instant| now.saturating_duration_since(*since) >= timeout;
+                match &file.state {
+                    FileState::Reading { started, stop } if late(started) => stop.stop(),
+                    FileState::Queued if file.held_since.as_ref().is_some_and(late) => {}
+                    _ => continue,
+                }
+                file.state = FileState::Read(Outcome::CannotRead);
+                place.dirty = true;
             }
-            file.state = FileState::Read(Outcome::CannotRead);
-            state.waiting_dirty = true;
         }
         self.start_reading(state, now);
+        self.run_tiles(state);
+        if let Some(paths) = self.overdue_drop(state, now) {
+            drop(guard);
+            self.take(paths);
+            return Duration::ZERO;
+        }
 
         let every = self.config.notice_every;
         let due = |last: Option<Instant>| {
             last.is_none_or(|at| now.saturating_duration_since(at) >= every)
         };
-        if state.waiting_dirty && due(state.last_waiting) {
-            let waiting = self.waiting_view(state);
-            state.waiting_dirty = false;
-            state.last_waiting = Some(now);
-            self.send(Notice::Waiting(waiting));
+        for (id, place) in &mut state.places {
+            if !place.dirty || !due(place.last_notice) {
+                continue;
+            }
+            let notice = match id {
+                PlaceId::QuickDrop => Notice::Waiting(self.waiting_view(place)),
+                PlaceId::Tool(tool) => Notice::Files(Files::of(*tool, place)),
+                PlaceId::Tile(_) => continue,
+            };
+            place.dirty = false;
+            place.last_notice = Some(now);
+            self.send(notice);
         }
         if state.batches.has_pending() && due(state.last_jobs) {
             state.last_jobs = Some(now);
@@ -309,13 +338,18 @@ impl QuickDrop {
 
         // The next turn: soon while there is something to send or read.
         let mut wait = Duration::from_millis(500);
+        if let Some(held) = &state.held {
+            wait = wait.min(DROP_WAIT.saturating_sub(now.saturating_duration_since(held.since)));
+        }
         let left = |last: Option<Instant>| {
             last.map_or(Duration::ZERO, |at| {
                 every.saturating_sub(now.saturating_duration_since(at))
             })
         };
-        if state.waiting_dirty {
-            wait = wait.min(left(state.last_waiting).max(Duration::from_millis(5)));
+        for (id, place) in &state.places {
+            if place.dirty && !matches!(id, PlaceId::Tile(_)) {
+                wait = wait.min(left(place.last_notice).max(Duration::from_millis(5)));
+            }
         }
         if state.batches.has_pending() {
             wait = wait.min(left(state.last_jobs).max(Duration::from_millis(5)));
@@ -330,29 +364,40 @@ impl QuickDrop {
                 .saturating_sub(now.saturating_duration_since(since))
                 .max(Duration::from_millis(5))
         };
-        for file in &state.files {
-            match &file.state {
-                FileState::Reading { started, .. } => {
-                    wait = wait.min(until(*started, timeout));
-                }
-                FileState::Queued => match file.held_since {
-                    Some(held) => wait = wait.min(until(held, timeout)),
-                    None if reading < self.config.pool => {
-                        let ask = state.next_engine_ask.saturating_duration_since(now);
-                        wait = wait.min(ask.max(Duration::from_millis(5)));
+        for place in state.places.values() {
+            for file in &place.files {
+                match &file.state {
+                    FileState::Reading { started, .. } => {
+                        wait = wait.min(until(*started, timeout));
                     }
-                    None => {}
-                },
-                FileState::Read(_) => {}
+                    FileState::Queued => match file.held_since {
+                        Some(held) => wait = wait.min(until(held, timeout)),
+                        None if reading < self.config.pool => {
+                            let ask = place.next_engine_ask.saturating_duration_since(now);
+                            wait = wait.min(ask.max(Duration::from_millis(5)));
+                        }
+                        None => {}
+                    },
+                    FileState::Read(_) => {}
+                }
             }
         }
         wait
     }
 
     /// Starts reading queued files while the pool has places and the engine
-    /// is available (R14).
+    /// is available (R14), one place after another.
     fn start_reading(&self, state: &mut State, now: Instant) {
-        let reading = reading_count(state);
+        for id in state.places.keys().copied().collect::<Vec<_>>() {
+            let reading = reading_count(state);
+            if let Some(place) = state.places.get_mut(&id) {
+                self.start_reading_in(id, place, reading, now);
+            }
+        }
+    }
+
+    /// `reading` is how many files of every place are being read.
+    fn start_reading_in(&self, id: PlaceId, state: &mut Place, reading: usize, now: Instant) {
         let queued = state
             .files
             .iter()
@@ -372,7 +417,7 @@ impl QuickDrop {
                 } else {
                     if state.reading_unavailable != Some(unavailable.code) {
                         state.reading_unavailable = Some(unavailable.code);
-                        state.waiting_dirty = true;
+                        state.dirty = true;
                     }
                     state.next_engine_ask = now + self.config.engine_retry;
                 }
@@ -386,7 +431,7 @@ impl QuickDrop {
         state.engine_wait_since = None;
         // A reason from a program that stopped stays until a file is read.
         if !state.reading_failed && state.reading_unavailable.take().is_some() {
-            state.waiting_dirty = true;
+            state.dirty = true;
         }
         // Past the cap of abandoned readers, no reader is started: each
         // file left waits for one to return, at most the timeout (R13).
@@ -416,6 +461,7 @@ impl QuickDrop {
                 cx,
                 self.messages.clone(),
                 &self.readers,
+                id,
                 generation,
                 file.id,
             );
@@ -425,7 +471,7 @@ impl QuickDrop {
             } else {
                 FileState::Read(Outcome::CannotRead)
             };
-            state.waiting_dirty = true;
+            state.dirty = true;
             free -= 1;
         }
     }
@@ -434,7 +480,7 @@ impl QuickDrop {
     /// files without one wait until every file is read (R16); the cards
     /// carry the reason when the engine that converts is unavailable now
     /// (R20).
-    pub(crate) fn waiting_view(&self, state: &State) -> Waiting {
+    pub(crate) fn waiting_view(&self, state: &Place) -> Waiting {
         let read = state
             .files
             .iter()
@@ -442,7 +488,7 @@ impl QuickDrop {
             .count();
         // A take still being listed counts as reading: its files are not
         // all there yet (R16).
-        let reading = read < state.files.len() || state.listings > 0;
+        let reading = state.reading();
         let (cards, without_card) = if reading || state.files.is_empty() {
             (Vec::new(), Vec::new())
         } else {
@@ -507,39 +553,7 @@ impl QuickDrop {
 
 /// How many files are being read now.
 fn reading_count(state: &State) -> usize {
-    state
-        .files
-        .iter()
-        .filter(|file| matches!(file.state, FileState::Reading { .. }))
-        .count()
-}
-
-/// Stops every file being read and takes every unread file out of the
-/// waiting files, with its key.
-fn stop_unread(state: &mut State) {
-    let mut removed = false;
-    let mut keys = Vec::new();
-    state.files.retain(|file| match &file.state {
-        FileState::Read(_) => true,
-        FileState::Reading { stop, .. } => {
-            stop.stop();
-            keys.push(file.key.clone());
-            removed = true;
-            false
-        }
-        FileState::Queued => {
-            keys.push(file.key.clone());
-            removed = true;
-            false
-        }
-    });
-    for key in keys {
-        state.keys.remove(&key);
-    }
-    if removed {
-        state.revision += 1;
-    }
-    state.waiting_dirty = true;
+    state.places.values().map(Place::being_read).sum()
 }
 
 #[cfg(test)]
@@ -547,6 +561,7 @@ impl QuickDrop {
     /// What reading found of each waiting file, in order.
     pub(crate) fn outcomes(&self) -> Vec<(PathBuf, Option<Outcome>)> {
         self.state()
+            .quick()
             .files
             .iter()
             .map(|file| (file.path.clone(), file.outcome().cloned()))

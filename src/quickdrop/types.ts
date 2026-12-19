@@ -3,6 +3,8 @@
 // when a text is shown (S003-R21).
 
 import { translate, type Language, type TextKey } from '../i18n/index.ts';
+import { stepsText } from '../tools/steps.ts';
+import type { Steps, ToolFiles } from '../tools/types.ts';
 
 /** Every action a card can start (specs 011 to 017). */
 export const ACTION_IDS = [
@@ -82,27 +84,51 @@ export type Slot = {
 
 export type Summary = { batch: number; done: number; failed: number; cancelled: number };
 
+/** A file a recipe did not run on, and why (S018-R33). */
+export type NotRun = { name: string; path: string; reason: string };
+
 export type Batch = {
   id: number;
-  action: ActionId;
+  /** A card's action, a tool's steps or a recipe (S018-R23). */
+  action: ActionId | 'steps' | 'recipe';
+  steps?: Steps;
+  /** The recipe's name. */
+  recipe?: string;
+  notRun?: NotRun[];
+  /** The files that end before the end of the Trim (S018-R24). */
+  endsEarly?: string[];
+  /** The user picked a tile, so the batch gets the focus (S010-R37). */
+  picked?: boolean;
+  /** Why nothing ran at all (S018-R33). */
+  stopped?: string;
   ended: number;
   total: number;
   slots: Slot[];
   summary?: Summary;
 };
 
+/** What a batch is called: its action, its steps or its recipe. */
+export function batchName(language: Language, batch: Batch): string {
+  if (batch.action === 'recipe') return batch.recipe ?? '';
+  if (batch.action === 'steps') return batch.steps ? stepsText(language, batch.steps) : '';
+  return actionName(language, batch.action);
+}
+
 export type Question = { batch: number; folder: string };
 
 export type Notice =
   | { drag: 'enter' | 'leave' | 'drop' }
   | { waiting: Waiting }
+  | { files: ToolFiles }
+  | { dragAt: { x: number; y: number } }
+  | { dropped: { number: number; x: number; y: number } }
   | { batchAdded: Batch }
   | { jobs: Slot[] }
   | { batchEnded: Summary }
   | { question: Question }
   | { questionClosed: { batch: number } };
 
-export type Snapshot = { waiting: Waiting; batches: Batch[]; question: Question | null };
+export type Snapshot = { waiting: Waiting; tools: ToolFiles[]; batches: Batch[]; question: Question | null };
 
 /** What a command that was refused answers (R19 to R21, R30). */
 export type Refusal = { code: string; text?: string };

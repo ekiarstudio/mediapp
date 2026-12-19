@@ -6,113 +6,23 @@
 use std::path::Path;
 
 use mediapp_engine::workflow::UnavailableCode;
-use mediapp_ffmpeg::{FORMATS, InputKind, MediaInfo, StreamInfo};
+use mediapp_ffmpeg::MediaInfo;
+/// What a waiting file is, from its content (S010-R10), and whether it is
+/// already in a format (R17): one rule for the cards, the tools and the
+/// engine (S018-R3).
+pub use mediapp_ffmpeg::{InputKind as Kind, already_in, kind};
 use serde::Serialize;
 
 use super::actions::{ACTIONS, JOINS, SPEEDS_AND_CROPS, joins};
-
-/// What a waiting file is, from its content (S010-R10).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Image,
-    Animation,
-    Video,
-    Audio,
-}
-
-impl Kind {
-    /// The same kind in spec 005's conversion table (S005-R5).
-    fn as_input(self) -> InputKind {
-        match self {
-            Kind::Image => InputKind::Image,
-            Kind::Animation => InputKind::Animation,
-            Kind::Video => InputKind::Video,
-            Kind::Audio => InputKind::Audio,
-        }
-    }
-}
-
-/// The picture streams: the video streams that are not attached covers.
-fn pictures(info: &MediaInfo) -> impl Iterator<Item = &StreamInfo> {
-    info.streams
-        .iter()
-        .filter(|stream| stream.kind == "video" && !stream.attached_picture)
-}
-
-/// The kind of a file read (R10, as amended): an image when its one
-/// picture has one frame and it has no sound; an animation when it is a
-/// GIF or WebP whose one picture has several frames; a video for any other
-/// picture, a one-frame picture with sound included; audio for sound with
-/// no picture; otherwise none: not usable.
-pub fn kind(info: &MediaInfo) -> Option<Kind> {
-    let pictures: Vec<&StreamInfo> = pictures(info).collect();
-    let sound = info.streams.iter().any(|stream| stream.kind == "audio");
-    match pictures.as_slice() {
-        [] if sound => Some(Kind::Audio),
-        [] => None,
-        [one] if !one.several_frames && !sound => Some(Kind::Image),
-        [one]
-            if one.several_frames
-                && matches!(info.container.as_str(), "gif" | "webp_anim" | "webp_pipe") =>
-        {
-            Some(Kind::Animation)
-        }
-        _ => Some(Kind::Video),
-    }
-}
-
-/// True when FFmpeg reads the file with an image reader.
-fn image_reader(container: &str) -> bool {
-    container == "image2" || container.ends_with("_pipe")
-}
-
-/// True when the file is already in the format: its extension is the
-/// format's own and its content is of the format's family (R17). FFmpeg
-/// cannot tell MP4 from MOV or MKV from WebM by its container, and `.m4a`,
-/// `.m4v`, `.3gp` or `.mka` are not MP4 or MKV files by name.
-pub fn already_in(info: &MediaInfo, path: &Path, format: &str) -> bool {
-    let extension = path
-        .extension()
-        .map(|extension| extension.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let own_extension = match format {
-        "jpg" => matches!(extension.as_str(), "jpg" | "jpeg"),
-        _ => extension == format,
-    };
-    if !own_extension {
-        return false;
-    }
-    let container = info.container.as_str();
-    let codec = pictures(info)
-        .next()
-        .map(|stream| stream.codec.as_str())
-        .unwrap_or("");
-    let read_as_image = image_reader(container);
-    match format {
-        "mp4" | "mov" => container == "mov,mp4,m4a,3gp,3g2,mj2",
-        "webm" | "mkv" => container == "matroska,webm",
-        "gif" => container == "gif" || (read_as_image && codec == "gif"),
-        "png" => container == "apng" || (read_as_image && matches!(codec, "png" | "apng")),
-        "jpg" => read_as_image && codec == "mjpeg",
-        "webp" => matches!(container, "webp" | "webp_anim") || (read_as_image && codec == "webp"),
-        _ => false,
-    }
-}
 
 /// The formats a "Convert to" card of a file read applies to, in the order
 /// of `FORMATS`: those its kind allows by S005-R5's table, that it is not
 /// already in (R17), and that spec 005's own rule allows too, so that no
 /// card ever offers a conversion the engine would refuse (R16).
-pub fn formats_for(info: &MediaInfo, path: &Path, kind: Kind) -> Vec<&'static str> {
-    let Some(engine_kind) = info.kind() else {
-        return Vec::new();
-    };
-    FORMATS
-        .iter()
-        .copied()
-        .filter(|format| mediapp_ffmpeg::allowed(kind.as_input(), format))
+pub fn formats_for(info: &MediaInfo, path: &Path) -> Vec<&'static str> {
+    mediapp_ffmpeg::formats(info)
+        .into_iter()
         .filter(|format| !already_in(info, path, format))
-        .filter(|format| mediapp_ffmpeg::allowed(engine_kind, format))
         .collect()
 }
 
@@ -121,10 +31,10 @@ pub fn formats_for(info: &MediaInfo, path: &Path, kind: Kind) -> Vec<&'static st
 /// S015-R1, S016-R1), and for an image the joins (S017-R1). Sound with a
 /// one-picture cover is a video to convert (R10) but not one to edit.
 pub fn actions_for(info: &MediaInfo, path: &Path, kind: Kind) -> Vec<&'static str> {
-    let mut actions = formats_for(info, path, kind);
-    if kind == Kind::Video && pictures(info).any(|stream| stream.several_frames) {
+    let mut actions = formats_for(info, path);
+    if mediapp_ffmpeg::moves(info) {
         actions.extend(SPEEDS_AND_CROPS);
-        if info.streams.iter().any(|stream| stream.kind == "audio") {
+        if info.has_sound() {
             actions.push("mute");
         }
     }
@@ -239,6 +149,8 @@ pub fn cards(
 
 #[cfg(test)]
 mod tests {
+    use mediapp_ffmpeg::{FORMATS, StreamInfo};
+
     use super::*;
 
     /// A stream: `v` a picture of one frame, `V` of several, `c` an
@@ -260,14 +172,13 @@ mod tests {
                         }
                         .into(),
                         codec: codec.into(),
-                        width: None,
-                        height: None,
-                        frame_rate: None,
                         attached_picture: letter == "c",
                         several_frames: letter == "V",
+                        ..StreamInfo::default()
                     }
                 })
                 .collect(),
+            ..MediaInfo::default()
         }
     }
 

@@ -20,8 +20,12 @@ import {
   type Summary,
   type Waiting,
   actionName,
+  batchName,
   isJoin,
 } from './types.ts';
+import type { DropPlace, ToolFiles } from '../tools/types.ts';
+import { en } from '../i18n/en.ts';
+import { reasonText } from '../tools/steps.ts';
 
 /** Failures within this many milliseconds of the first are said together. */
 export const FAILURE_WINDOW_MS = 1000;
@@ -35,6 +39,12 @@ type Options = {
   blocked: () => boolean;
   /** Called when files are dropped, so the screen can be shown (R3). */
   ondrop: () => void;
+  /** A tool's files, as the core sends them (S018-R5). */
+  onfiles?: (files: ToolFiles) => void;
+  /** What is at a place of the window, in its pixels (S018-R6, R33). */
+  placeAt?: (x: number, y: number) => DropPlace;
+  /** True while Quick Drop is the screen; without it, always. */
+  onScreen?: () => boolean;
 };
 
 /** The code of what a command refused, or "refused" when it says nothing. */
@@ -48,6 +58,8 @@ export function refusalCode(error: unknown): string {
 export class QuickDropState {
   /** A drag of files is over the window (R3). */
   dragging = $state(false);
+  /** The tile a drag is over (S018-R33). */
+  overTile = $state<string | null>(null);
   waiting = $state.raw<Waiting>(NO_WAITING);
   batches = $state<Batch[]>([]);
   question = $state.raw<Question | null>(null);
@@ -98,6 +110,7 @@ export class QuickDropState {
 
   restore(snapshot: Snapshot): void {
     this.waiting = snapshot.waiting;
+    for (const files of snapshot.tools ?? []) this.#options.onfiles?.(files);
     this.batches = snapshot.batches;
     this.question = snapshot.question;
   }
@@ -105,6 +118,9 @@ export class QuickDropState {
   apply(notice: Notice): void {
     if ('drag' in notice) this.#drag(notice.drag);
     else if ('waiting' in notice) this.#setWaiting(notice.waiting);
+    else if ('files' in notice) this.#options.onfiles?.(notice.files);
+    else if ('dragAt' in notice) this.#over(notice.dragAt);
+    else if ('dropped' in notice) void this.#dropped(notice.dropped);
     else if ('batchAdded' in notice) this.#addBatch(notice.batchAdded);
     else if ('jobs' in notice) for (const slot of notice.jobs) this.#setSlot(slot);
     else if ('batchEnded' in notice) this.#endBatch(notice.batchEnded);
@@ -120,7 +136,24 @@ export class QuickDropState {
 
   // ---- What the core says ---------------------------------------------
 
+  #over({ x, y }: { x: number; y: number }): void {
+    const place = this.dragging ? this.#options.placeAt?.(x, y) : undefined;
+    this.overTile = typeof place === 'object' && 'recipe' in place ? place.recipe : null;
+  }
+
+  /** Files were dropped: the page says what is there (S018-R6, R33). */
+  async #dropped({ number, x, y }: { number: number; x: number; y: number }): Promise<void> {
+    const place = this.#options.placeAt?.(x, y) ?? 'quickDrop';
+    try {
+      await invoke<boolean>('drop_take', { number, place });
+    } catch (error) {
+      // The recipe cannot run; the files wait on Quick Drop.
+      this.refusal = refusalCode(error);
+    }
+  }
+
   #drag(kind: 'enter' | 'leave' | 'drop'): void {
+    this.overTile = null;
     if (kind === 'enter') {
       // The core does not send it while a question is open; this is the
       // defence in depth of S010-R5.
@@ -163,7 +196,20 @@ export class QuickDropState {
     const known = this.batches.findIndex((candidate) => candidate.id === batch.id);
     if (known >= 0) this.batches[known] = batch;
     else this.batches.push(batch);
+    // Files chosen for a tile take a moment to be read: the focus is not
+    // taken from another screen.
+    if (batch.picked && (this.#options.onScreen?.() ?? true)) this.focusBatch = batch.id;
     for (const slot of batch.slots) if (slot.state === 'failed') this.#failed(slot);
+    // Nothing ran: there is no end to announce later (S018-R33).
+    if (batch.stopped) {
+      const language = this.#options.language();
+      this.#say(
+        fill(language, 'announce.batchEnded', {
+          action: batchName(language, batch),
+          summary: reasonText(language, batch.stopped, en),
+        }),
+      );
+    }
   }
 
   #setSlot(slot: Slot): void {
@@ -181,7 +227,7 @@ export class QuickDropState {
     const language = this.#options.language();
     this.#say(
       fill(language, 'announce.batchEnded', {
-        action: actionName(language, batch.action),
+        action: batchName(language, batch),
         summary: this.summaryText(summary),
       }),
     );
@@ -206,6 +252,10 @@ export class QuickDropState {
   }
 
   /** Says a text; while a question is open it is also kept for its close. */
+  say(text: string): void {
+    this.#say(text);
+  }
+
   #say(text: string): void {
     if (this.#options.blocked()) this.#held.push(text);
     this.announcement = { text, serial: this.announcement.serial + 1 };
@@ -294,6 +344,21 @@ export class QuickDropState {
       this.refusal = refusalCode(error);
       // On a refusal the form closes; the refusal shows as for any card.
       this.naming = null;
+    } finally {
+      this.#starting = false;
+    }
+  }
+
+  /** A tile was picked with the mouse or the keyboard (S018-R34). */
+  async runRecipe(id: string): Promise<void> {
+    if (this.#starting) return;
+    this.#starting = true;
+    this.naming = null;
+    this.refusal = null;
+    try {
+      await invoke('recipe_run', { id, revision: this.waiting.revision });
+    } catch (error) {
+      this.refusal = refusalCode(error);
     } finally {
       this.#starting = false;
     }
