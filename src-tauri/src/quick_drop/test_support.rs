@@ -30,7 +30,9 @@ use mediapp_engine::{
     Config as QueueConfig, Engine, Limits, OutputRequest, Outputs, Queue, Reason, Registry,
     StepContext, StepError, StepRun, Value,
 };
-use mediapp_ffmpeg::{CONVERT, CROP, FORMATS, JOIN, MUTE, MediaInfo, PROBE, SPEED, StreamInfo};
+use mediapp_ffmpeg::{
+    CONVERT, CROP, EDIT, FORMATS, JOIN, MUTE, MediaInfo, PROBE, SPEED, Steps, StreamInfo,
+};
 
 use super::taking;
 use super::{Config, ListFiles, Notice, Opener, Parts, Pickers, QuickDrop, Waiting};
@@ -84,11 +86,8 @@ fn stream(kind: &str, codec: &str, several_frames: bool) -> StreamInfo {
     StreamInfo {
         kind: kind.into(),
         codec: codec.into(),
-        width: None,
-        height: None,
-        frame_rate: None,
-        attached_picture: false,
         several_frames,
+        ..StreamInfo::default()
     }
 }
 
@@ -112,6 +111,7 @@ pub fn info_for(path: &Path) -> MediaInfo {
         duration: None,
         container: container.into(),
         streams,
+        start: None,
     }
 }
 
@@ -229,6 +229,15 @@ impl FakeProbe {
     }
 }
 
+/// The settings of a capability as the FFmpeg engine describes them.
+fn real_settings(capability: &str) -> Vec<SettingDescription> {
+    mediapp_ffmpeg::descriptions()
+        .into_iter()
+        .find(|description| description.id == capability)
+        .expect("the engine has it")
+        .settings
+}
+
 /// Runs `media.convert` as each source's name tells.
 pub struct FakeConvert {
     capabilities: Vec<CapabilityDescription>,
@@ -257,23 +266,19 @@ impl FakeConvert {
         }];
         // The other actions, as far as Quick Drop needs them.
         let mut capabilities = vec![convert];
-        for capability in [SPEED, MUTE, CROP] {
+        for capability in [SPEED, MUTE, CROP, EDIT] {
             let mut edit = CapabilityDescription::new(capability);
             edit.inputs = vec![Port::file("file", Kind::Video, Files::One)];
             edit.results = vec![Port::file("file", Kind::Video, Files::One)];
+            if capability == EDIT {
+                edit.settings = real_settings(EDIT);
+            }
             capabilities.push(edit);
         }
         let mut join = CapabilityDescription::new(JOIN);
         join.inputs = vec![Port::file("files", Kind::Video, Files::Several)];
         join.results = vec![Port::file("file", Kind::Video, Files::One)];
-        join.settings = ["format", "name"]
-            .map(|name| SettingDescription {
-                name: name.into(),
-                value: SettingType::Text { one_of: None },
-                default: Literal::Text(String::new()),
-                secret: false,
-            })
-            .to_vec();
+        join.settings = real_settings(JOIN);
         capabilities.push(join);
         FakeConvert {
             capabilities,
@@ -331,8 +336,13 @@ impl Engine for FakeConvert {
             return Err(cannot_write());
         }
         // The output's path and name come from the engine's rules (S004).
-        let format = step.text("format").unwrap_or("mp4");
-        let mut request = OutputRequest::new(format);
+        let steps = Steps::from_settings(&step.settings).unwrap_or_default();
+        let suffix = steps.suffix();
+        let mut format = step.text("format").unwrap_or("mp4");
+        if step.capability == EDIT && steps.convert.is_none() {
+            format = "mp4";
+        }
+        let mut request = OutputRequest::new(format).suffix(&suffix);
         if let Some(name) = step.text("name") {
             request = request.named(name);
         }

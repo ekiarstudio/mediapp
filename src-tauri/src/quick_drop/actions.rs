@@ -110,12 +110,17 @@ pub fn workflow(action: &str, name: &str) -> Workflow {
 /// case, numbers inside it compared as numbers; equal names by their whole
 /// path (S017-R4).
 pub fn sort_to_join(images: &mut [PathBuf]) {
+    images.sort_by(|one, other| by_name(one, other));
+}
+
+/// The order of two files by name, as in [`sort_to_join`].
+pub fn by_name(one: &Path, other: &Path) -> Ordering {
     let name = |path: &Path| {
         path.file_name()
             .map(|name| name.to_string_lossy().to_lowercase())
             .unwrap_or_default()
     };
-    images.sort_by(|one, other| natural(&name(one), &name(other)).then_with(|| one.cmp(other)));
+    natural(&name(one), &name(other)).then_with(|| one.cmp(other))
 }
 
 /// Compares texts, taking each run of digits as one number of any length.

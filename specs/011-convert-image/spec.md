@@ -50,7 +50,7 @@ The card follows S010: it says how many files it fits, starts one batch, asks no
 ## Out of scope
 
 - Reading or writing HEIC, AVIF, TIFF or PSD as a promise; what FFmpeg reads is read.
-- Choosing the quality: spec 018.
+- Choosing the quality: the tools of spec 018 (S018-R37).
 - Resizing and removing metadata: spec 032.
 - SVG: phase 2.
 - Colour profiles: WebP loses them, so a wide-colour photo can look different there (spec 032).
@@ -69,3 +69,5 @@ None.
 
 - 2026-12-15: drafted. The owners approved specs 011 to 017 and their plan in
   advance, after one review by another model (D-048).
+- 2026-12-18: the quality can be chosen in a tool. Approved by the
+  owners with spec 018 (D-049).

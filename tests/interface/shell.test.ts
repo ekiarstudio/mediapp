@@ -77,13 +77,13 @@ test('s002_r2_only_available_entries_show', async () => {
     within(nav)
       .getAllByRole('button')
       .map((b) => b.textContent),
-  ).toEqual(['Quick Drop', 'Settings']);
-  // Only the Make group has an entry, so only its heading shows.
+  ).toEqual(['Quick Drop', 'Tools', 'Library', 'Settings']);
+  // Only the groups with an entry show their heading.
   expect(
     within(nav)
       .queryAllByRole('heading')
       .map((h) => h.textContent),
-  ).toEqual(['Make']);
+  ).toEqual(['Make', 'Organize']);
 });
 
 test('s002_r3_choosing_an_entry_marks_it_and_keeps_focus', async () => {

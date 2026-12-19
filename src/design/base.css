@@ -89,6 +89,30 @@ button {
   color: var(--colour-on-accent);
 }
 
+/* A value typed as text, and a list to choose from (spec 018). */
+.text-field {
+  width: var(--full-size);
+  min-width: 0;
+  min-height: var(--target-size);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--colour-control-border);
+  border-radius: var(--radius-md);
+  background: var(--colour-surface-raised);
+  color: var(--colour-text);
+  font: inherit;
+}
+
+.text-field[aria-invalid='true'] {
+  border-color: var(--colour-failed);
+}
+
+/* One of several choices that are always on screen. */
+.button[aria-pressed='true'],
+.button[aria-current='true'] {
+  border-color: var(--colour-accent);
+  background: var(--colour-ready);
+}
+
 /* Text for screen readers only: read aloud, not drawn. */
 .visually-hidden {
   position: absolute;

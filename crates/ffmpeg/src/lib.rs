@@ -25,6 +25,8 @@ mod join;
 mod locate;
 mod probe;
 mod space;
+mod steps;
+mod still;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -36,19 +38,23 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mediapp_engine::workflow::{
-    CapabilityDescription, Files, Kind, Literal, Port, SettingDescription, SettingType,
+    CapabilityDescription, Files, Kind, Literal, Number, Port, SettingDescription, SettingType,
     Unavailable, UnavailableCode,
 };
 use mediapp_engine::{Engine, Limits, Outputs, Reason, StepContext, StepError, StepRun, Value};
 
 pub use convert::{FORMATS, allowed, classify, progress_of};
-pub use edit::{RATIOS, own_format};
+pub use edit::RATIOS;
 pub use join::JOIN_FORMATS;
 pub use locate::{
     BUNDLED_FOLDER, Expect, OVERRIDE_VAR, Pinned, Programs, Search, check, has_encoder, locate,
     pinned, reported_version, version_matches,
 };
 pub use probe::{InputKind, MediaInfo, StreamInfo};
+pub use steps::{
+    Area, Convert, Crop, Fit, Misfit, QUALITIES, Quality, SHAPES, Steps, TAKES, Trim, already_in,
+    formats, kind, length, moves, own_format, picture_rate,
+};
 
 /// The capability that reads what a media file holds (S005-R4).
 pub const PROBE: &str = "media.probe";
@@ -64,6 +70,12 @@ pub const MUTE: &str = "media.mute";
 
 /// Crops a video to a shape (spec 016).
 pub const CROP: &str = "media.crop";
+
+/// Every step of a tool or a recipe on one file, in one run (spec 018).
+pub const EDIT: &str = "media.edit";
+
+/// One picture of a file at a moment, in text (S018-R10).
+pub const STILL: &str = "media.still";
 
 /// Joins images into an animation or a video (spec 017).
 pub const JOIN: &str = "media.join";
@@ -196,7 +208,8 @@ impl FfmpegEngine {
     }
 }
 
-fn descriptions() -> Vec<CapabilityDescription> {
+/// Every capability of this engine, as it describes them.
+pub fn descriptions() -> Vec<CapabilityDescription> {
     // The workflow format gives a port one kind; "video" stands for any
     // media file here: a video, an animation, an image or sound.
     let media = |name: &str| Port::file(name, Kind::Video, Files::One);
@@ -234,7 +247,45 @@ fn descriptions() -> Vec<CapabilityDescription> {
         default: Literal::Text(String::new()),
         secret: false,
     };
-    let mut join = edit(JOIN, vec![choice("format", &JOIN_FORMATS), name]);
+    let number = |name: &str, min: f64, max: f64, default: f64| SettingDescription {
+        name: name.into(),
+        value: SettingType::Number {
+            min: Some(min),
+            max: Some(max),
+        },
+        default: Literal::Number(Number::from_f64(default).expect("a plain number")),
+        secret: false,
+    };
+    let mut still = CapabilityDescription::new(STILL);
+    still.inputs = vec![media("file")];
+    still.results = vec![Port::value("picture", Kind::Text)];
+    still.settings = vec![number("at", 0.0, 1e9, 0.0)];
+    let mut there = name.clone();
+    there.name = "steps".into();
+    // A 0 is "the end of the file" or "spec 013's", which the limits of a
+    // setting cannot say apart from the values refused: `Steps::check` does.
+    let steps = vec![
+        there,
+        choice("takes", &TAKES),
+        number("start", 0.0, 1e9, 0.0),
+        number("end", 0.0, 1e9, 0.0),
+        choice("shape", &SHAPES),
+        number("x", 0.0, 1.0, 0.5),
+        number("y", 0.0, 1.0, 0.5),
+        number("width", 0.0, 1.0, 1.0),
+        number("height", 0.0, 1.0, 1.0),
+        number("speed", 0.1, 10.0, 2.0),
+        choice("format", &FORMATS),
+        choice("quality", &QUALITIES),
+        number("rate", 0.0, 50.0, 0.0),
+        number("side", 0.0, 16384.0, 0.0),
+    ];
+    let seconds = number("seconds", 0.02, 60.0, 0.5);
+    let quality = choice("quality", &QUALITIES);
+    let mut join = edit(
+        JOIN,
+        vec![choice("format", &JOIN_FORMATS), name, seconds, quality],
+    );
     join.inputs = vec![Port::file("files", Kind::Video, Files::Several)];
     vec![
         probe,
@@ -242,6 +293,8 @@ fn descriptions() -> Vec<CapabilityDescription> {
         edit(SPEED, vec![speed]),
         edit(MUTE, Vec::new()),
         edit(CROP, vec![choice("ratio", &RATIOS)]),
+        edit(EDIT, steps),
+        still,
         join,
     ]
 }
@@ -298,7 +351,14 @@ impl Engine for FfmpegEngine {
                 let path = convert::run(&programs, self.threads, step, cx, &input)?;
                 Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]))
             }
-            SPEED | MUTE | CROP => {
+            STILL => {
+                let picture = still::run(&programs, step, cx, &input)?;
+                Ok(BTreeMap::from([(
+                    "picture".to_owned(),
+                    Value::Text(picture),
+                )]))
+            }
+            EDIT | SPEED | MUTE | CROP => {
                 let path = edit::run(&programs, self.threads, step, cx, &input)?;
                 Ok(BTreeMap::from([("file".to_owned(), Value::File(path))]))
             }

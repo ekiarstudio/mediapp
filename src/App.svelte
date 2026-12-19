@@ -5,13 +5,17 @@
   import { LANGUAGE_TAGS, languageFromSystem } from './i18n/index.ts';
   import DestinationQuestion from './quickdrop/DestinationQuestion.svelte';
   import { QuickDropState } from './quickdrop/state.svelte.ts';
+  import { placeAt } from './quickdrop/place.ts';
+  import Library from './screens/Library.svelte';
   import QuickDrop from './screens/QuickDrop.svelte';
   import Settings from './screens/Settings.svelte';
+  import Tools from './screens/Tools.svelte';
   import Announcer from './shell/Announcer.svelte';
   import CloseQuestion from './shell/CloseQuestion.svelte';
   import { ENTRIES, OPENING_ENTRY, type EntryId } from './shell/entries.ts';
   import Sidebar from './shell/Sidebar.svelte';
   import { Shell, type KeptChoices } from './shell/state.svelte.ts';
+  import { RecipesState, ToolsState } from './tools/state.svelte.ts';
 
   // The codename is the same in every language, so it needs no translation.
   // It is written here and nowhere else in the interface.
@@ -30,6 +34,11 @@
   let closeCount = $state<number | null>(null);
   const language = $derived(shell?.language ?? languageFromSystem(navigator.languages));
 
+  // The tools and the recipes (spec 018) are kept here, so they outlive
+  // their screens (S018-R7).
+  const tools = new ToolsState();
+  const recipes = new RecipesState();
+
   // Quick Drop's state: watched from the start, before the window is shown
   // (S010-N3). A question of the app, the close question or the destination
   // question, makes drags and drops be ignored (S010-R5).
@@ -37,9 +46,14 @@
     language: () => language,
     blocked: () => closeCount !== null || quickDrop.question !== null,
     ondrop: dropped,
+    onfiles: (files) => tools.setFiles(files),
+    onScreen: () => current === 'quick-drop',
+    // Files go to a tile, to the tool on screen, or to Quick Drop (S018-R6,
+    // R33).
+    placeAt: (x, y) => placeAt(x, y, current === 'tools' ? { tool: tools.open } : 'quickDrop'),
   });
   const dialogOpen = $derived(closeCount !== null || quickDrop.question !== null);
-  const covering = $derived(quickDrop.dragging && current !== 'quick-drop');
+  const covering = $derived(quickDrop.dragging && current !== 'quick-drop' && current !== 'tools');
   const marked = $derived<EntryId>(covering ? 'quick-drop' : current);
 
   type CloseNotice = { open: number } | { count: number };
@@ -124,7 +138,8 @@
       console.error('The core did not report the kept choices; using the first-launch ones.', error);
     }
     shell = new Shell(kept, navigator.languages);
-    await watching;
+    // The pinned recipes are part of the first frame too (S018-R32).
+    await Promise.all([watching, recipes.load(language)]);
     await tick();
     await frame();
     await frame();
@@ -149,6 +164,8 @@
   // the screen that goes, it moves to the Quick Drop entry, as choosing the
   // entry would leave it (S002-R3, S010-R3).
   async function dropped() {
+    // A tool takes them, and its screen stays (S018-R6).
+    if (current === 'tools') return;
     // Only a screen that goes away takes the focus with it: on Quick Drop
     // itself the focus stays where it is.
     const inside = current !== 'quick-drop' && !!content?.contains(document.activeElement);
@@ -156,6 +173,13 @@
     if (!inside) return;
     await tick();
     sidebar?.querySelector<HTMLElement>('[data-entry="quick-drop"]')?.focus();
+  }
+
+  /** A recipe's steps are in their tool: its screen is shown (S018-R30). */
+  async function editing() {
+    current = 'tools';
+    await tick();
+    content?.querySelector<HTMLElement>('[data-tool][aria-current]')?.focus();
   }
 
   function choose(id: EntryId) {
@@ -175,12 +199,16 @@
     />
     <main class="content" bind:this={content}>
       {#if current === 'quick-drop'}
-        <QuickDrop {quickDrop} {language} />
+        <QuickDrop {quickDrop} {language} {recipes} />
+      {:else if current === 'tools'}
+        <Tools {tools} {recipes} {quickDrop} {language} />
+      {:else if current === 'library'}
+        <Library {recipes} {tools} {language} onedit={editing} />
       {:else if current === 'settings'}
         <Settings {shell} />
       {/if}
       {#if covering}
-        <div class="layer"><QuickDrop {quickDrop} {language} /></div>
+        <div class="layer"><QuickDrop {quickDrop} {language} {recipes} /></div>
       {/if}
     </main>
   </div>

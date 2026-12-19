@@ -3,15 +3,18 @@
   // files; below the drop text come the reading counter, the action cards,
   // the files no card fits, and the batches.
   import { en } from '../i18n/en.ts';
-  import { onMount } from 'svelte';
   import { fill, plural, translate, type Language, type TextKey } from '../i18n/index.ts';
-  import BatchSection from '../quickdrop/BatchSection.svelte';
+  import BatchList from '../quickdrop/BatchList.svelte';
   import { expectFocusLoss, first, restoreFocus } from '../quickdrop/focus.ts';
   import type { QuickDropState } from '../quickdrop/state.svelte.ts';
   import type { Card } from '../quickdrop/types.ts';
+  import Tiles from '../quickdrop/Tiles.svelte';
+  import { reasonText } from '../tools/steps.ts';
+  import type { RecipesState } from '../tools/state.svelte.ts';
   import { tick } from 'svelte';
 
-  let { quickDrop, language }: { quickDrop: QuickDropState; language: Language } = $props();
+  type Props = { quickDrop: QuickDropState; language: Language; recipes?: RecipesState };
+  let { quickDrop, language, recipes }: Props = $props();
   const t = (key: TextKey) => translate(language, key);
 
   const waiting = $derived(quickDrop.waiting);
@@ -35,6 +38,8 @@
     const code = quickDrop.refusal;
     if (code === null) return null;
     if (REFUSALS.includes(code)) return t(`quickDrop.refusal.${code}` as TextKey);
+    // What a pinned recipe can answer besides (S018-R34).
+    if (`tools.reason.${code}` in en) return reasonText(language, code, en);
     return fill(language, 'quickDrop.cardUnavailable', { reason: unavailableText(code) });
   });
 
@@ -43,12 +48,6 @@
       ? fill(language, 'quickDrop.cardCount', { applies: card.applies, usable: card.usable })
       : null;
   }
-
-  // A batch picked before the screen went away is not waited for when it is
-  // shown again (R37 against S002-R3).
-  onMount(() => () => {
-    quickDrop.focusBatch = null;
-  });
 
   const cardOf = (action: string) => first(`[data-action="${action}"]`);
 
@@ -85,14 +84,6 @@
   }
 
   const chooseButton = first('[data-focus="choose"]');
-
-  // The batch picked last gets the focus once it is on the page (R37).
-  $effect(() => {
-    const id = quickDrop.focusBatch;
-    if (id === null || !quickDrop.batches.some((batch) => batch.id === id)) return;
-    document.getElementById(`quick-drop-batch-${id}`)?.focus();
-    quickDrop.focusBatch = null;
-  });
 </script>
 
 <section
@@ -111,6 +102,10 @@
       {t('quickDrop.choose')}
     </button>
   </div>
+
+  {#if recipes && recipes.tiles.length > 0}
+    <Tiles {recipes} {quickDrop} {language} />
+  {/if}
 
   {#if waiting.reading || anyWaiting}
     <div class="reading">
@@ -226,28 +221,7 @@
     </section>
   {/if}
 
-  {#if quickDrop.batches.length > 0}
-    <section class="group" aria-labelledby="quick-drop-batches">
-      <div class="batches-head">
-        <h2 id="quick-drop-batches">{t('quickDrop.batches')}</h2>
-        <button type="button" class="button" onclick={() => quickDrop.cancel('all')}>{t('quickDrop.cancelAll')}</button>
-        <button
-          type="button"
-          class="button"
-          data-focus="clear-ended"
-          onclick={(event) => {
-            expectFocusLoss(event.currentTarget, first('[data-focus="clear-ended"]'), chooseButton);
-            quickDrop.clearEnded();
-          }}
-        >
-          {t('quickDrop.clearEnded')}
-        </button>
-      </div>
-      {#each quickDrop.batches as batch (batch.id)}
-        <BatchSection {batch} {quickDrop} {language} />
-      {/each}
-    </section>
-  {/if}
+  <BatchList {quickDrop} {language} />
 </section>
 
 <style>
@@ -435,18 +409,6 @@
 
   .why {
     color: var(--colour-text-muted);
-  }
-
-  .batches-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .batches-head h2 {
-    flex: 1;
-    min-width: 0;
   }
 
   /* Contrast themes (S002-R33): the ready place and the cards keep borders. */

@@ -195,6 +195,11 @@ export const shared: Record<string, string> = {
   // The narrowest an action card gets; cards fill the row beyond it.
   'card-min': '12rem',
   'progress-height': '0.5rem',
+  // The tools (spec 018): the tallest a sample is shown, the narrowest a
+  // typed value gets, and the corner of a crop area.
+  'preview-height': '24rem',
+  'field-min': '7rem',
+  'handle-size': '1.5rem',
   'full-height': '100vh',
   // The whole of the box that holds an element.
   'full-size': '100%',

@@ -37,7 +37,7 @@ Windows install with no settings touched, from the main window and from the pad.
 | S015 | Mute video | In progress |
 | S016 | Crop video (presets and free) | In progress |
 | S017 | Images to animation or video | In progress |
-| S018 | Tools with steps; save as recipe; pin | Not started |
+| S018 | Tools with steps; save as recipe; pin | In progress |
 | S019 | The pad | Not started |
 | S020 | Search or run | Not started |
 | S021 | Queue | Not started |

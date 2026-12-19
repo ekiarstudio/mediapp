@@ -28,7 +28,7 @@ The card follows S010: it says how many files it fits, starts one batch, asks no
 - **S017-R2** WHEN the user picks one of these cards, THE APP SHALL ask for the name of the result, with the first image's name already written, and SHALL start when the user accepts it. The images joined are the ones waiting then; if the waiting files change meanwhile, the question closes and nothing starts. This is the one exception to S000-R2 in phase 1, because S000 names this result by what the user types.
 - **S017-R3** WHEN the user leaves that question without accepting, THE APP SHALL start nothing and keep the waiting files and the cards.
 - **S017-R4** THE APP SHALL put the images in the order of their names, without regard to case, comparing numbers inside them as numbers (`frame2` before `frame10`), and equal names by their folder. The first image is the first in this order.
-- **S017-R5** THE APP SHALL show each image for half a second.
+- **S017-R5** THE APP SHALL show each image for half a second; a tool lets the user choose another time (S018-R20).
 - **S017-R6** THE APP SHALL make the result as large as the first image, with at most 1920 pixels on its long side for MP4 and 800 for GIF and WebP; the other images are fitted inside it, centred, without stretching, with the rest transparent in GIF and WebP and white in MP4.
 - **S017-R7** THE APP SHALL write one result beside the first image, under the accepted name, cleaned by S004-R11, without adding the extension twice when it was typed.
 - **S017-R8** IF one of the images cannot be read, THEN THE APP SHALL fail the whole run, naming that image, and leave no file behind, unfinished ones included.
@@ -56,7 +56,8 @@ The name the user accepts, with the chosen extension (S000, S004-R2, R11). The r
 
 ## Out of scope
 
-- Choosing the order, the time of each image or the size: spec 018.
+- Choosing the order or the size. The time of each image is chosen in a
+  tool (S018-R20).
 - Transitions, sound, text.
 
 ## Done when
@@ -73,3 +74,5 @@ None.
 
 - 2026-12-15: drafted. The owners approved specs 011 to 017 and their plan in
   advance, after one review by another model (D-048).
+- 2026-12-18: the time of each image can be chosen in a tool. Approved by the
+  owners with spec 018 (D-049).

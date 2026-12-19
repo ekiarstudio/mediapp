@@ -2,7 +2,7 @@
 // every call, and lets a test make a command fail. Also a controllable
 // stand-in for the system's light or dark mode, and a fake of the channel
 // the core opens the close question on.
-import { mockIPC } from '@tauri-apps/api/mocks';
+import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 import { vi } from 'vitest';
 import { NO_WAITING, type Notice, type Snapshot } from '../../src/quickdrop/types.ts';
 
@@ -37,6 +37,7 @@ export function mockCore(options: CoreOptions = {}) {
   const calls: Call[] = [];
   closeChannel = null;
   quickDropChannel = null;
+  mockConvertFileSrc('windows');
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
     options.onCall?.({ cmd, payload });
@@ -56,7 +57,18 @@ export function mockCore(options: CoreOptions = {}) {
         return null;
       case 'quick_drop_watch':
         quickDropChannel = (payload as { channel: NonNullable<typeof quickDropChannel> }).channel;
-        return { waiting: NO_WAITING, batches: [], question: null, ...options.snapshot };
+        return { waiting: NO_WAITING, tools: [], batches: [], question: null, ...options.snapshot };
+      case 'recipes_list':
+        return { recipes: [], pinned: [] };
+      case 'drop_take':
+        return true;
+      case 'tool_check':
+        return { revision: 0, runs: 0, files: [] };
+      case 'tool_choose':
+      case 'tool_stop_reading':
+      case 'tool_remove':
+      case 'recipe_run':
+      case 'recipe_show':
       case 'quick_drop_choose':
       case 'quick_drop_stop_reading':
       case 'quick_drop_clear_waiting':

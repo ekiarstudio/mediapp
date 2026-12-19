@@ -170,6 +170,7 @@ The built-in rules. Each feature spec owns the detail of its own rule.
 | Change speed | `name_speed_<n>x.<ext>` |
 | Mute | `name_muted.<ext>` |
 | Crop video | `name_crop.<ext>` |
+| Trim video | `name_trim.<ext>` |
 | Video to animation | `name.gif` or `name.webp` |
 | Images to animation or video | the name the user types |
 | Upscale | `name_<n>x.<ext>` |
@@ -223,3 +224,5 @@ None.
 - 2026-12-13: approved by the owners. Open questions became deferred decisions; the name stays undecided.
 - 2026-12-13: licence and reference machine marked as settled (D-017, D-019), and S000-N5 names the licence. Approved by the owners.
 - 2026-12-13: a sidebar entry appears once its feature exists; accent colour settled (D-037). Approved by the owners in chat, during the clarify pass of spec 002.
+- 2026-12-18: naming table: trim a video. Approved by the
+  owners with spec 018 (D-049).

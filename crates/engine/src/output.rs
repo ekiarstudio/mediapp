@@ -78,6 +78,55 @@ pub(crate) struct Scope {
     pub(crate) feeds_only: bool,
 }
 
+impl Scope {
+    /// The parts of the names for a request, and this step's
+    /// suffix added to the job's chain.
+    fn naming(&self, folder: PathBuf, request: &OutputRequest<'_>, limits: Limits) -> Naming {
+        let own = replace_illegal(request.suffix);
+        let (base, suffixes) = match request.name {
+            Some(typed) => (clean_name(typed), String::new()),
+            None => {
+                let mut suffixes = String::new();
+                let mut chain = lock(&self.suffixes);
+                for step in &self.ancestors {
+                    if let Some(suffix) = chain.get(step).filter(|suffix| !suffix.is_empty()) {
+                        suffixes.push('_');
+                        suffixes.push_str(suffix);
+                    }
+                }
+                if !own.is_empty() {
+                    suffixes.push('_');
+                    suffixes.push_str(&own);
+                }
+                chain.insert(self.step.clone(), own);
+                (self.source_stem(), suffixes)
+            }
+        };
+        let extension = replace_illegal(request.extension);
+        let extension = extension
+            .trim_start_matches('.')
+            .trim_end_matches(['.', ' '])
+            .to_owned();
+        Naming {
+            folder,
+            base,
+            suffixes,
+            extension,
+            limits,
+        }
+    }
+
+    /// The source's name without its last extension, or `output` (S004-R2).
+    fn source_stem(&self) -> String {
+        self.source
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or_else(|| "output".to_owned())
+    }
+}
+
 /// The limits on a name, set by the file system (S004-R8, N2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Limits {
@@ -244,6 +293,26 @@ pub fn clean_name(typed: &str) -> String {
     } else {
         trimmed.to_owned()
     }
+}
+
+/// The name a source's output would be given now, without reserving anything
+/// (S018-R21): the same rules as [`StepContext::output`]. Another one may
+/// still take it before the job runs.
+pub fn proposed_name(source: &Path, request: &OutputRequest<'_>) -> Option<String> {
+    let scope = Scope {
+        source: Some(source.to_path_buf()),
+        ..Scope::default()
+    };
+    let folder = absolute(source).parent()?.to_path_buf();
+    let taken = |name: &str| {
+        [name.to_owned(), format!("{name}{PART}")]
+            .iter()
+            .any(|name| folder.join(name).symlink_metadata().is_ok())
+    };
+    let naming = scope.naming(folder.clone(), request, Limits::this_system());
+    (1..=MAX_NUMBER)
+        .map_while(|n| naming.name(n, PART))
+        .find(|name| !taken(name))
 }
 
 fn replace_illegal(text: &str) -> String {
@@ -541,53 +610,8 @@ impl StepContext {
         }
     }
 
-    /// The folder and the parts of the names for a request, and this step's
-    /// suffix added to the job's chain.
     fn naming(&self, request: &OutputRequest<'_>, limits: Limits) -> Result<Naming, StepError> {
-        let folder = self.folder()?;
-        let own = replace_illegal(request.suffix);
-        let (base, suffixes) = match request.name {
-            Some(typed) => (clean_name(typed), String::new()),
-            None => {
-                let mut suffixes = String::new();
-                let mut chain = lock(&self.scope.suffixes);
-                for step in &self.scope.ancestors {
-                    if let Some(suffix) = chain.get(step).filter(|suffix| !suffix.is_empty()) {
-                        suffixes.push('_');
-                        suffixes.push_str(suffix);
-                    }
-                }
-                if !own.is_empty() {
-                    suffixes.push('_');
-                    suffixes.push_str(&own);
-                }
-                chain.insert(self.scope.step.clone(), own);
-                (self.source_stem(), suffixes)
-            }
-        };
-        let extension = replace_illegal(request.extension);
-        let extension = extension
-            .trim_start_matches('.')
-            .trim_end_matches(['.', ' '])
-            .to_owned();
-        Ok(Naming {
-            folder,
-            base,
-            suffixes,
-            extension,
-            limits,
-        })
-    }
-
-    /// The source's name without its last extension, or `output` (S004-R2).
-    fn source_stem(&self) -> String {
-        self.scope
-            .source
-            .as_deref()
-            .and_then(Path::file_stem)
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .filter(|stem| !stem.is_empty())
-            .unwrap_or_else(|| "output".to_owned())
+        Ok(self.scope.naming(self.folder()?, request, limits))
     }
 
     /// The folder the job writes in: the destination, else the source's

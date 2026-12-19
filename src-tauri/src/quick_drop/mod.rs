@@ -15,18 +15,23 @@
 //! coalesced notices; the follower applies the queue's events to the
 //! batches (R26 to R32). Each holds a weak reference and ends with Quick
 //! Drop.
+//!
+//! Since spec 018 the waiting files are kept by place ([`place`]): Quick
+//! Drop, each tool, and each drop on a pinned recipe. They share the
+//! readers, the lock and the one list of batches.
 
 pub mod actions;
 pub mod batches;
 pub mod cards;
+pub mod place;
 pub mod platform;
 mod reading;
 pub mod taking;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
+pub mod tools;
 
-use std::collections::HashSet;
-use std::ffi::OsString;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -39,7 +44,8 @@ use serde::{Deserialize, Serialize};
 
 use batches::{BatchView, Batches, Question, SlotView, Summary};
 use cards::{Card, NoCard};
-use reading::{Answer, WaitingFile};
+use place::{Files, Place, PlaceId, Tool};
+use reading::Answer;
 use taking::Taken;
 
 /// How long a file may take to be read before it counts as not readable
@@ -222,11 +228,27 @@ pub struct WithoutCard {
 pub enum Notice {
     Drag(Drag),
     Waiting(Waiting),
-    BatchAdded(BatchView),
+    /// A tool's files changed (S018-R5).
+    Files(Files),
+    /// Where a drag is, in pixels of the window (S018-R33).
+    DragAt {
+        x: f64,
+        y: f64,
+    },
+    /// Files were dropped there; the page says what is at that place with
+    /// this number.
+    Dropped {
+        number: u64,
+        x: f64,
+        y: f64,
+    },
+    BatchAdded(Box<BatchView>),
     Jobs(Vec<SlotView>),
     BatchEnded(Summary),
     Question(Question),
-    QuestionClosed { batch: u64 },
+    QuestionClosed {
+        batch: u64,
+    },
 }
 
 /// The whole of Quick Drop's state, as the interface starts from it (N3,
@@ -235,6 +257,7 @@ pub enum Notice {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub waiting: Waiting,
+    pub tools: Vec<Files>,
     pub batches: Vec<BatchView>,
     pub question: Option<Question>,
 }
@@ -274,29 +297,29 @@ pub(crate) enum Message {
     Wake,
 }
 
+/// Items to list for a place, at its generation then.
+struct Take {
+    place: PlaceId,
+    generation: u64,
+    paths: Vec<PathBuf>,
+}
+
 type Notify = Box<dyn Fn(Notice) + Send + Sync>;
 
 /// Everything behind Quick Drop's lock.
 pub(crate) struct State {
-    /// Raised by Stop and Clear: answers and listings of an older one are
-    /// dropped.
-    pub(crate) generation: u64,
-    pub(crate) revision: u64,
+    /// The files waiting in each place; Quick Drop and the tools are always
+    /// there.
+    pub(crate) places: BTreeMap<PlaceId, Place>,
+    /// The next file's id, never used twice in any place.
     pub(crate) next_file: u64,
-    pub(crate) files: Vec<WaitingFile>,
-    pub(crate) keys: HashSet<OsString>,
-    pub(crate) no_file_found: bool,
-    /// Takes of this generation not yet listed (R16).
-    pub(crate) listings: usize,
-    pub(crate) reading_unavailable: Option<mediapp_engine::workflow::UnavailableCode>,
-    /// True when the reason above comes from a program that stopped or did
-    /// not start while reading: it stays until a file is read (R14).
-    pub(crate) reading_failed: bool,
-    /// Since when reading has waited for the engine.
-    pub(crate) engine_wait_since: Option<Instant>,
-    pub(crate) next_engine_ask: Instant,
-    pub(crate) waiting_dirty: bool,
-    pub(crate) last_waiting: Option<Instant>,
+    /// The last drop on a tile, and the last drop of all.
+    pub(crate) next_tile: u64,
+    pub(crate) next_drop: u64,
+    /// A drop the page has not answered yet.
+    pub(crate) held: Option<tools::Held>,
+    pub(crate) last_position: Option<Instant>,
+    pub(crate) stills: tools::Stills,
     pub(crate) last_jobs: Option<Instant>,
     /// True once an `enter` was sent for the drag going on.
     pub(crate) entered: bool,
@@ -314,7 +337,7 @@ pub struct QuickDrop {
     pub(crate) messages: Sender<Message>,
     /// Reading threads running now, abandoned ones included (R13).
     pub(crate) readers: Arc<AtomicUsize>,
-    takes: Sender<(u64, Vec<PathBuf>)>,
+    takes: Sender<Take>,
     parts: Parts,
 }
 
@@ -328,19 +351,18 @@ impl QuickDrop {
             queue,
             config,
             state: Mutex::new(State {
-                generation: 0,
-                revision: 0,
+                places: Tool::ALL
+                    .into_iter()
+                    .map(PlaceId::Tool)
+                    .chain([PlaceId::QuickDrop])
+                    .map(|id| (id, Place::new(None)))
+                    .collect(),
                 next_file: 0,
-                files: Vec::new(),
-                keys: HashSet::new(),
-                no_file_found: false,
-                listings: 0,
-                reading_unavailable: None,
-                reading_failed: false,
-                engine_wait_since: None,
-                next_engine_ask: Instant::now(),
-                waiting_dirty: false,
-                last_waiting: None,
+                next_tile: 0,
+                next_drop: 0,
+                held: None,
+                last_position: None,
+                stills: BTreeMap::new(),
                 last_jobs: None,
                 entered: false,
                 batches: Batches::default(),
@@ -374,23 +396,30 @@ impl QuickDrop {
     /// Sets where notices go, the interface's channel, and gives the whole
     /// state at this moment: no notice is lost between the two (N3, R33).
     pub fn watch(&self, notify: impl Fn(Notice) + Send + Sync + 'static) -> Snapshot {
-        let state = self.state();
+        let mut state = self.state();
         *self
             .notify
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(notify));
-        self.snapshot_of(&state)
+        self.snapshot_of(&mut state)
     }
 
     /// The whole state now.
     pub fn snapshot(&self) -> Snapshot {
-        let state = self.state();
-        self.snapshot_of(&state)
+        let mut state = self.state();
+        self.snapshot_of(&mut state)
     }
 
-    fn snapshot_of(&self, state: &State) -> Snapshot {
+    fn snapshot_of(&self, state: &mut State) -> Snapshot {
         Snapshot {
-            waiting: self.waiting_view(state),
+            waiting: self.waiting_view(state.quick()),
+            tools: Tool::ALL
+                .into_iter()
+                .filter_map(|tool| {
+                    let place = state.place(PlaceId::Tool(tool))?;
+                    Some(Files::of(tool, place))
+                })
+                .collect(),
             batches: state.batches.views(),
             question: state.batches.open_question(),
         }
@@ -417,14 +446,16 @@ impl QuickDrop {
 
     /// A take's listing ended, with how many files it found; none when it
     /// was abandoned or its thread failed.
-    fn listing_ended(&self, generation: u64, found: Option<usize>) {
+    fn listing_ended(&self, place: PlaceId, generation: u64, found: Option<usize>) {
         let mut state = self.state();
-        if state.generation == generation {
-            state.listings = state.listings.saturating_sub(1);
+        if let Some(place) = state.place(place)
+            && place.generation == generation
+        {
+            place.listings = place.listings.saturating_sub(1);
             if found == Some(0) {
-                state.no_file_found = true;
+                place.no_file_found = true;
             }
-            state.waiting_dirty = true;
+            place.dirty = true;
         }
         drop(state);
         self.wake();
@@ -443,19 +474,31 @@ impl QuickDrop {
     /// Adds dropped or chosen items to the waiting files. Answers at once:
     /// the listing runs on Quick Drop's own thread (R6, N2).
     pub fn take(&self, paths: Vec<PathBuf>) {
+        self.take_to(PlaceId::QuickDrop, paths);
+    }
+
+    /// Like [`QuickDrop::take`], for any place.
+    pub fn take_to(&self, id: PlaceId, paths: Vec<PathBuf>) {
         if paths.is_empty() {
             return;
         }
         let generation = {
             let mut state = self.state();
+            let Some(place) = state.place(id) else {
+                return;
+            };
             // A new drop clears "no file found" and asks the engine again.
-            state.no_file_found = false;
-            state.next_engine_ask = Instant::now();
-            state.waiting_dirty = true;
-            state.listings += 1;
-            state.generation
+            place.no_file_found = false;
+            place.next_engine_ask = Instant::now();
+            place.dirty = true;
+            place.listings += 1;
+            place.generation
         };
-        let _ = self.takes.send((generation, paths));
+        let _ = self.takes.send(Take {
+            place: id,
+            generation,
+            paths,
+        });
         self.wake();
     }
 
@@ -492,10 +535,15 @@ impl QuickDrop {
     /// Opens the system's picker for several files; the chosen files are
     /// taken as a drop. A closed picker adds nothing (R2).
     pub fn choose(self: &Arc<Self>) {
+        self.choose_to(PlaceId::QuickDrop);
+    }
+
+    /// Like [`QuickDrop::choose`], for any place.
+    pub fn choose_to(self: &Arc<Self>, place: PlaceId) {
         let weak = Arc::downgrade(self);
         self.parts.pickers.files(Box::new(move |chosen| {
             if let (Some(quick_drop), Some(paths)) = (weak.upgrade(), chosen) {
-                quick_drop.take(paths);
+                quick_drop.take_to(place, paths);
             }
         }));
     }
@@ -525,8 +573,12 @@ impl QuickDrop {
 
     /// Shows a job's result selected in its folder (R29, R30, N6).
     pub fn show(&self, job: u64) -> Result<(), Refusal> {
-        let path = self.result_of(job)?;
-        show_with(self.parts.opener.as_ref(), &path, cfg!(windows)).map_err(|text| Refusal {
+        self.show_file(&self.result_of(job)?)
+    }
+
+    /// Shows a file of the app selected in its folder (S018-R31).
+    pub fn show_file(&self, path: &Path) -> Result<(), Refusal> {
+        show_with(self.parts.opener.as_ref(), path, cfg!(windows)).map_err(|text| Refusal {
             code: "other".into(),
             text: Some(text),
         })
@@ -559,14 +611,37 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
 /// Each take is listed on a thread of its own, waited for in turn so files
 /// keep the order they were taken in. A Stop or Clear abandons it: a
 /// folder on a dead share may never finish listing, and later takes must
-/// not wait for it (R12, R15).
-fn take_files(weak: Weak<QuickDrop>, takes: Receiver<(u64, Vec<PathBuf>)>) {
-    while let Ok((generation, paths)) = takes.recv() {
+/// not wait for it (R12, R15). Quick Drop's takes wait for each other; the
+/// other places' do not wait for anything, as those show files by name.
+fn take_files(weak: Weak<QuickDrop>, takes: Receiver<Take>) {
+    while let Ok(take) = takes.recv() {
+        if take.place == PlaceId::QuickDrop {
+            take_one(&weak, take);
+        } else {
+            let weak = weak.clone();
+            spawn("mediapp-place-take", move || take_one(&weak, take));
+        }
+    }
+}
+
+fn take_one(weak: &Weak<QuickDrop>, take: Take) {
+    let Take {
+        place,
+        generation,
+        paths,
+    } = take;
+    let current = |quick_drop: &QuickDrop| {
+        quick_drop
+            .state()
+            .place(place)
+            .is_some_and(|place| place.generation == generation)
+    };
+    {
         let Some(quick_drop) = weak.upgrade() else {
             return;
         };
-        if quick_drop.state().generation != generation {
-            continue;
+        if !current(&quick_drop) {
+            return;
         }
         let list = Arc::clone(&quick_drop.config.list);
         drop(quick_drop);
@@ -577,7 +652,7 @@ fn take_files(weak: Weak<QuickDrop>, takes: Receiver<(u64, Vec<PathBuf>)>) {
             .spawn(move || {
                 let found = list(&paths, &mut |chunk| {
                     if let Some(quick_drop) = lister.upgrade() {
-                        quick_drop.add_taken(generation, chunk);
+                        quick_drop.add_taken(place, generation, chunk);
                     }
                 });
                 let _ = done.send(found);
@@ -591,7 +666,7 @@ fn take_files(weak: Weak<QuickDrop>, takes: Receiver<(u64, Vec<PathBuf>)>) {
                         let Some(quick_drop) = weak.upgrade() else {
                             return;
                         };
-                        if quick_drop.state().generation != generation {
+                        if !current(&quick_drop) {
                             break None;
                         }
                     }
@@ -602,7 +677,7 @@ fn take_files(weak: Weak<QuickDrop>, takes: Receiver<(u64, Vec<PathBuf>)>) {
         let Some(quick_drop) = weak.upgrade() else {
             return;
         };
-        quick_drop.listing_ended(generation, found);
+        quick_drop.listing_ended(place, generation, found);
     }
 }
 
@@ -831,6 +906,7 @@ mod tests {
     fn not_unicode(dir: &Path, stem: &str) -> PathBuf {
         #[cfg(windows)]
         let name = {
+            use std::ffi::OsString;
             use std::os::windows::ffi::OsStringExt;
             let mut wide: Vec<u16> = stem.encode_utf16().collect();
             wide.push(0xD800);

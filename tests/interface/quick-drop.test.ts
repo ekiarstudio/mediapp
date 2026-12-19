@@ -127,15 +127,16 @@ test('s010_r1_quick_drop_entry_in_make', async () => {
   await eachLanguage(async (language, text) => {
     await start(language);
     const nav = screen.getByRole('navigation', { name: text['sidebar.label'] });
-    // Only the Make group shows a heading, and Quick Drop is its entry.
+    // The groups with an entry show a heading, and Quick Drop is the first
+    // entry of Make (spec 018 added Tools and the Library).
     const headings = within(nav).getAllByRole('heading');
-    expect(headings.map((h) => h.textContent)).toEqual([text['group.make']]);
+    expect(headings.map((h) => h.textContent)).toEqual([text['group.make'], text['group.organize']]);
     const make = headings[0].parentElement!;
     expect(
       within(make)
         .getAllByRole('button')
         .map((b) => b.textContent?.trim()),
-    ).toEqual([text['entry.quick-drop']]);
+    ).toEqual([text['entry.quick-drop'], text['entry.tools']]);
   });
 });
 
@@ -315,7 +316,7 @@ test('s010_r20_unavailable_card_reachable_with_reason', async () => {
     const reason = fill(language, 'quickDrop.cardUnavailable', { reason: text['unavailable.other-version'] });
     expect(document.getElementById(png.getAttribute('aria-describedby')!)!.textContent?.trim()).toBe(reason);
     // The entries, the drop button and Clear come first.
-    for (let i = 0; i < 4; i++) await user.tab();
+    for (let i = 0; i < 6; i++) await user.tab();
     expect(document.activeElement).toBe(png);
     await user.click(png);
     // A click only says why; nothing is started.
@@ -850,15 +851,17 @@ test('s010_n4_tab_order_follows_layout', async () => {
     await start(language, { snapshot: FULL });
     const user = userEvent.setup();
     // Focus starts on the current entry; Tab then follows the screen from
-    // the top: the other entry, the drop button, Clear, the cards, then the
+    // the top: the other entries, the drop button, Clear, the cards, then the
     // batches (Cancel all, Clear ended, the batch, its jobs).
     expect(document.activeElement).toBe(screen.getByRole('button', { name: text['entry.quick-drop'] }));
     const order: string[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       await user.tab();
       order.push(nameOf(document.activeElement!));
     }
     expect(order).toEqual([
+      text['entry.tools'],
+      text['entry.library'],
       text['entry.settings'],
       text['quickDrop.choose'],
       text['quickDrop.clear'],

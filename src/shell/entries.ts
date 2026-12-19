@@ -19,9 +19,9 @@ export const GROUPS: Group[] = [
 
 export const ENTRIES: Entry[] = [
   { id: 'quick-drop', group: 'make', label: 'entry.quick-drop', available: true },
-  { id: 'tools', group: 'make', label: 'entry.tools', available: false },
+  { id: 'tools', group: 'make', label: 'entry.tools', available: true },
   { id: 'projects', group: 'organize', label: 'entry.projects', available: false },
-  { id: 'library', group: 'organize', label: 'entry.library', available: false },
+  { id: 'library', group: 'organize', label: 'entry.library', available: true },
   { id: 'workflows', group: 'automate', label: 'entry.workflows', available: false },
   { id: 'queue', group: 'bottom', label: 'entry.queue', available: false },
   { id: 'engines', group: 'bottom', label: 'entry.engines', available: false },

@@ -101,7 +101,7 @@ can be cancelled and announces the files it creates (R28).
   than the app reads, THEN THE APP SHALL refuse it, with a message that names
   the lowest app version that reads it, as recorded in the file.
 - **S003-R7** THE APP SHALL read workflow files of the format's first
-  version. A problem with one input file is not a workflow problem: that
+  version, those written before a capability gained a setting included. A problem with one input file is not a workflow problem: that
   file's job fails (R21) and the others carry on.
 
 ### Jobs and the queue
@@ -366,3 +366,5 @@ None.
   macOS and Linux (N2) (D-042).
 - 2026-12-14: R28 lets the app run an engine outside the queue for reading,
   for spec 010 (additive).
+- 2026-12-18: R7 covers settings added to a capability later. Approved by the
+  owners with spec 018 (D-049).
